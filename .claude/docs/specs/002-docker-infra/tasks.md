@@ -11,5 +11,5 @@
 - [x] 002-09 `docker-compose.yml`: `test` (profile, окремий target або deps для test)
 - [x] 002-10 Перевірка: `up --build` → `/ui` відкривається
 - [x] 002-11 Перевірка persistence: `down` → `up` → дані на місці
-- [ ] 002-12 Перевірка `docker buildx build --platform linux/amd64,linux/arm64 .`
+- [x] 002-12 Перевірка amd64 і arm64: arm64 нативно; amd64 через `buildx` під QEMU з `ERL_FLAGS="+JMsingle true"` (див. INFRA §3)
 - [x] 002-13 Коміт: «build: docker compose with app, db, simulator»

@@ -26,6 +26,11 @@ ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}"
 
 FROM ${BUILDER_IMAGE} AS base
 
+# Only for cross-building under QEMU (e.g. amd64 on Apple Silicon), where the
+# Erlang JIT can crash: --build-arg ERL_FLAGS="+JMsingle true". Empty otherwise.
+ARG ERL_FLAGS=""
+ENV ERL_FLAGS=${ERL_FLAGS}
+
 # install build dependencies
 RUN apt-get update \
   && apt-get install -y --no-install-recommends build-essential git \

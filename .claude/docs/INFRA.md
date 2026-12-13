@@ -109,6 +109,9 @@ FROM ${RUNTIME_IMAGE} AS runtime
 
 - Точні версії Elixir/OTP і тег `hexpm/elixir` фіксуються в `.tool-versions` і `ARG` разом (один раз на початку роботи). Береться тег, для якого опубліковано обидві архітектури.
 - Обидва базові образи multi-arch, а Docker обирає архітектуру хоста. Ні `--platform`, ні QEMU не потрібні.
+- **Перевірка amd64 на Apple Silicon** можлива лише через емуляцію QEMU, а під нею JIT Erlang падає. Для крос-збірки є прапор, на звичайну збірку він не впливає:
+  `docker buildx build --platform linux/amd64 --build-arg ERL_FLAGS="+JMsingle true" --target final .`
+  Перевірено: образ amd64 збирається, реліз запускається під емуляцією (з тим самим `ERL_FLAGS`) і генерує ідентичний сезон. На справжньому amd64-хості прапор не потрібен.
 - `rel/start`: `bin/pigeon eval "Pigeon.Release.migrate()" && exec bin/pigeon start`. Міграції ідемпотентні, тому повторний `up` безпечний.
 - `.dockerignore`: `_build`, `deps`, `.git`, `tmp`, `node_modules` (менший контекст, швидша збірка).
 
