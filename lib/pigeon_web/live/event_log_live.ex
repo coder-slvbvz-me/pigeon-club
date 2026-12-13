@@ -148,7 +148,7 @@ defmodule PigeonWeb.EventLogLive do
           <tr
             :for={{dom_id, e} <- @streams.events}
             id={dom_id}
-            class="border-b border-base-200 align-top"
+            class={["border-b border-base-200 align-top", e.conflict_count > 0 && "bg-warning/10"]}
           >
             <td class="py-2 pr-4 whitespace-nowrap"><.time at={e.received_at} /></td>
             <td class="py-2 pr-4 font-mono">{e.type}</td>
@@ -173,11 +173,20 @@ defmodule PigeonWeb.EventLogLive do
             </td>
             <td class="py-2 pr-4 text-right tabular-nums" title={duplicate_title(e)}>
               {e.duplicate_count}
+              <div :if={e.conflict_count > 0} class="mt-1 rounded bg-warning/30 px-1 text-xs">
+                ⚠ {e.conflict_count} з іншим вмістом
+              </div>
             </td>
             <td class="py-2 pr-4">
               <details>
                 <summary class="cursor-pointer opacity-80">{e.idempotency_key}</summary>
                 <pre class="mt-1 overflow-x-auto rounded bg-base-200 p-2 font-mono text-xs">{Jason.encode!(e.payload, pretty: true)}</pre>
+                <div :if={e.last_conflict_payload} class="mt-2">
+                  <p class="text-xs">
+                    Останній повтор з тим самим ключем, але іншим вмістом. Не прийнято: перемагає перша версія.
+                  </p>
+                  <pre class="mt-1 overflow-x-auto rounded bg-warning/20 p-2 font-mono text-xs">{Jason.encode!(e.last_conflict_payload, pretty: true)}</pre>
+                </div>
               </details>
             </td>
           </tr>

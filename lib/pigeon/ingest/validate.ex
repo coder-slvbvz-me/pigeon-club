@@ -8,6 +8,8 @@ defmodule Pigeon.Ingest.Validate do
   mistakes at once.
   """
 
+  # seq is stored as bigint
+  @max_seq 9_223_372_036_854_775_807
   @max_string 128
   @max_entries 10_000
 
@@ -96,9 +98,17 @@ defmodule Pigeon.Ingest.Validate do
 
   defp seq({attrs, errors}, e) do
     case Map.get(e, "seq") do
-      v when is_integer(v) and v >= 0 -> {Map.put(attrs, :seq, v), errors}
-      nil -> {attrs, ["seq is required" | errors]}
-      _ -> {attrs, ["seq must be a non-negative integer" | errors]}
+      v when is_integer(v) and v > @max_seq ->
+        {attrs, ["seq is too large (max #{@max_seq})" | errors]}
+
+      v when is_integer(v) and v >= 0 ->
+        {Map.put(attrs, :seq, v), errors}
+
+      nil ->
+        {attrs, ["seq is required" | errors]}
+
+      _ ->
+        {attrs, ["seq must be a non-negative integer" | errors]}
     end
   end
 

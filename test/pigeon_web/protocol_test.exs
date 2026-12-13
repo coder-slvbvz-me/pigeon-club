@@ -106,4 +106,13 @@ defmodule PigeonWeb.ProtocolTest do
     post_event(conn, @arrival)
     refute_receive {:event_ingested, _}, 50
   end
+
+  test "a database failure is a 5xx, so the timer retries, and nothing is stored", %{conn: conn} do
+    # The test runs inside a sandbox transaction, so this DDL is rolled back.
+    Pigeon.Repo.query!("ALTER TABLE ring_replacements RENAME TO ring_replacements_gone")
+    event = %{"type" => "ring_replaced", "old_ring" => "UA-1", "new_ring" => "UA-9"}
+
+    assert_error_sent 500, fn -> post_event(conn, event) end
+    assert Club.list_raw_events!() == []
+  end
 end

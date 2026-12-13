@@ -12,6 +12,8 @@ defmodule Pigeon.Ingest do
 
   After commit, subscribers are notified through `Pigeon.Ingest.Notify`.
   """
+  require Logger
+
   alias Pigeon.Club
   alias Pigeon.Ingest.{Notify, Validate}
   alias Pigeon.Repo
@@ -34,7 +36,7 @@ defmodule Pigeon.Ingest do
           # transaction, so if the key exists now this event is a duplicate
           # (a retry or a concurrent copy).
           if raw_event_exists?(key) do
-            count_duplicate(key, type, attrs)
+            count_duplicate(key, type, attrs, event)
             {:ok, :duplicate}
           else
             rejected!(reason)
@@ -74,14 +76,26 @@ defmodule Pigeon.Ingest do
   defp create(:ring_replaced, attrs), do: Club.ingest_ring_replacement(attrs)
   defp create(_timer_event, attrs), do: Club.ingest_timer_event(attrs)
 
-  # The journal shows how often an event was retried (spec 014). Counting is
-  # best effort: the event was already handled, so a failure here must not
-  # turn a duplicate into an error for the sender.
-  defp count_duplicate(key, type, attrs) do
+  # The journal shows how often an event was retried and whether a retry
+  # differed from the stored version (spec 014). Counting is best effort: the
+  # event was already handled, so a failure here must not turn a duplicate
+  # into an error for the sender.
+  defp count_duplicate(key, type, attrs, event) do
     with {:ok, %{} = raw} <- Club.get_raw_event(key),
-         {:ok, _} <- Club.count_duplicate(raw) do
+         {:ok, _} <- record_retry(raw, event) do
       Notify.broadcast_duplicate(key, type, attrs)
     end
+  end
+
+  defp record_retry(%{payload: payload} = raw, event) when payload == event,
+    do: Club.count_duplicate(raw)
+
+  defp record_retry(raw, event) do
+    Logger.warning(
+      "ingest: #{raw.idempotency_key} retried with different content; first version kept"
+    )
+
+    Club.count_conflict(raw, event)
   end
 
   defp raw_event_exists?(key) do

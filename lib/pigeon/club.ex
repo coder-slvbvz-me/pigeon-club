@@ -15,6 +15,7 @@ defmodule Pigeon.Club do
       define :raw_event_journal, action: :journal
       define :get_raw_event, action: :read, get_by: [:idempotency_key], not_found_error?: false
       define :count_duplicate, action: :count_duplicate
+      define :count_conflict, action: :count_conflict, args: [:payload]
     end
 
     resource Pigeon.Club.Race do

@@ -98,4 +98,22 @@ defmodule PigeonWeb.EventLogLiveTest do
     assert html =~ "<details>"
     refute html =~ "<script>x</script>"
   end
+
+  test "a retry with different content is counted and shown, the first version wins",
+       %{conn: conn} do
+    ingest!(arrival("T1", 1))
+    {:ok, view, _} = live(conn, ~p"/ui/events")
+
+    assert {:ok, :duplicate} = ingest!(%{arrival("T1", 1) | "ring" => "UA-777"})
+    render(view)
+
+    {:ok, raw} = Pigeon.Club.get_raw_event(~s(timer:["T1",1]))
+    assert {raw.duplicate_count, raw.conflict_count} == {1, 1}
+    assert raw.payload["ring"] == "UA-1"
+    assert raw.last_conflict_payload["ring"] == "UA-777"
+
+    row = view |> element("#events-#{raw.id}") |> render()
+    assert row =~ "1 з іншим вмістом"
+    assert row =~ "UA-777"
+  end
 end

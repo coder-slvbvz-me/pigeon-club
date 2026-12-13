@@ -35,6 +35,20 @@ defmodule Pigeon.Club.RawEvent do
       change set_attribute(:last_duplicate_at, &DateTime.utc_now/0)
     end
 
+    update :count_conflict do
+      description """
+      An event with this key but different content arrived. The first
+      version still wins; the conflicting one is kept for the journal.
+      """
+
+      require_atomic? true
+      argument :payload, :map, allow_nil?: false
+      change atomic_update(:duplicate_count, expr(duplicate_count + 1))
+      change atomic_update(:conflict_count, expr(conflict_count + 1))
+      change set_attribute(:last_duplicate_at, &DateTime.utc_now/0)
+      change set_attribute(:last_conflict_payload, arg(:payload))
+    end
+
     read :journal do
       description "Newest first, filtered, keyset-paginated (spec 014)."
       argument :type, :string
@@ -62,6 +76,9 @@ defmodule Pigeon.Club.RawEvent do
     attribute :race_id, :string, public?: true
     attribute :duplicate_count, :integer, allow_nil?: false, default: 0, public?: true
     attribute :last_duplicate_at, :utc_datetime_usec, public?: true
+    # retries whose content differed from the stored event
+    attribute :conflict_count, :integer, allow_nil?: false, default: 0, public?: true
+    attribute :last_conflict_payload, :map, public?: true
     create_timestamp :received_at
   end
 

@@ -87,6 +87,14 @@ defmodule Pigeon.Ingest.ValidateTest do
     end
   end
 
+  test "seq must fit a bigint" do
+    max = 9_223_372_036_854_775_807
+    assert {:ok, :arrival, %{seq: ^max}} = Validate.validate(%{@arrival | "seq" => max})
+
+    assert {:error, ["seq is too large (max " <> _]} =
+             Validate.validate(%{@arrival | "seq" => max + 1})
+  end
+
   test "race: entries and distances are checked" do
     assert {:error, [_]} = Validate.validate(%{@race | "entries" => []})
     assert {:error, [_]} = Validate.validate(%{@race | "entries" => [%{"ring" => "UA-1"}]})
