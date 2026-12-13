@@ -101,11 +101,7 @@ defmodule PigeonWeb.RaceIndexLive do
 
     ~H"""
     <Layouts.app flash={@flash} active={:races}>
-      <Layouts.page_header title="Перегони" updated_at={@updated_at}>
-        <:subtitle>
-          Усі перегони сезону, новіші зверху. Клацніть рядок, щоб побачити результати.
-        </:subtitle>
-      </Layouts.page_header>
+      <Layouts.page_header title="Перегони" updated_at={@updated_at} />
 
       <div :if={@races == []} id="no-races" class="empty-state">
         <strong>Подій ще немає</strong>

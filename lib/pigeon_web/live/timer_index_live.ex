@@ -87,11 +87,7 @@ defmodule PigeonWeb.TimerIndexLive do
 
     ~H"""
     <Layouts.app flash={@flash} active={:timers}>
-      <Layouts.page_header title="Таймери" updated_at={@updated_at}>
-        <:subtitle>
-          Таймери голубʼятень: скільки надіслали, коли вимикали світло і що в їхній історії підозріле.
-        </:subtitle>
-      </Layouts.page_header>
+      <Layouts.page_header title="Таймери" updated_at={@updated_at} />
 
       <div :if={@timers == []} id="no-timers" class="empty-state">
         <strong>Жоден таймер ще нічого не надіслав</strong>

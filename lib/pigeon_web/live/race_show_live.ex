@@ -219,7 +219,6 @@ defmodule PigeonWeb.RaceShowLive do
       <section :if={@result.ranked != []} class="section">
         <div class="section-head">
           <h2 class="section-title">Результати</h2>
-          <span class="section-count">від найшвидшого; ▸ — звідки взялася швидкість</span>
         </div>
         <Grid.grid
           id="results"
@@ -251,9 +250,6 @@ defmodule PigeonWeb.RaceShowLive do
           <h2 class="section-title">Заходи поза заявкою</h2>
           <span class="section-count">{length(@result.not_entered)}</span>
         </div>
-        <p class="hint">
-          Таймери зафіксували ці кільця, але їх немає в заявці і їх не вдалося звести до заявки через заміну кільця.
-        </p>
         <Grid.grid
           id="not-entered-grid"
           label={"Поза заявкою #{@race_id}"}
@@ -265,9 +261,6 @@ defmodule PigeonWeb.RaceShowLive do
       <section :if={@result.anomalies != []} id="anomalies" class="callout" data-tone="warn">
         <p class="callout-title">
           Аномалії <span class="count">{length(@result.anomalies)}</span>
-        </p>
-        <p class="hint">
-          Те, що могло вплинути на результат і варто перевірити. Розрахунок за протоколом це вже врахував.
         </p>
         <ul>
           <li :for={a <- Enum.take(@result.anomalies, 5)}><.race_anomaly anomaly={a} /></li>

@@ -139,6 +139,34 @@ defmodule PigeonWeb.Layouts do
   end
 
   @doc """
+  Tabs that switch a page between lists; each tab is a patch link, so the
+  chosen tab lives in the URL. `tabs` are `{key, label, count, path}`.
+  """
+  attr :id, :string, required: true
+  attr :label, :string, required: true
+  attr :tabs, :list, required: true
+  attr :active, :atom, required: true
+
+  def tabs(assigns) do
+    ~H"""
+    <nav id={@id} class="page-tabs" role="tablist" aria-label={@label}>
+      <.link
+        :for={{key, label, count, path} <- @tabs}
+        id={"#{@id}-#{key}"}
+        patch={path}
+        replace
+        role="tab"
+        aria-selected={to_string(key == @active)}
+        class="page-tab"
+      >
+        <span>{label}</span>
+        <span :if={count} class="page-tab-count">{count}</span>
+      </.link>
+    </nav>
+    """
+  end
+
+  @doc """
   The top of a page: breadcrumbs, title, a short line under it, the time of
   the last update and optional actions.
   """

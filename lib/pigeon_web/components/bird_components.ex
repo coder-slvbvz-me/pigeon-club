@@ -13,17 +13,11 @@ defmodule PigeonWeb.BirdComponents do
       |> Decimal.to_string(:normal)
       |> Kernel.<>(" %")
 
-  @doc "The definitions in one sentence, as DESIGN asks."
-  def definitions(assigns) do
-    assigns = assign(assigns, :min, Birds.min_judged())
-
-    ~H"""
-    <span id="definitions">
-      Надійність — частка перегонів, у яких птах долетів, серед тих, де результат залежав від птаха:
-      старти з незвіреним годинником таймера, без відстані до голубʼятні, а також останні перегони,
-      поки не минула доба від випуску і птах ще в польоті, не враховуються.
-      У рейтингу — птахи з щонайменше {@min} такими стартами.
-    </span>
-    """
+  @doc "What reliability means, for the column tooltip (DESIGN asks for it in one sentence)."
+  def definitions do
+    "Надійність — частка перегонів, у яких птах долетів, серед тих, де результат залежав від птаха: " <>
+      "старти з незвіреним годинником таймера, без відстані до голубʼятні, а також останні перегони, " <>
+      "поки не минула доба від випуску і птах ще в польоті, не враховуються. " <>
+      "У рейтингу — птахи з щонайменше #{Birds.min_judged()} такими стартами."
   end
 end

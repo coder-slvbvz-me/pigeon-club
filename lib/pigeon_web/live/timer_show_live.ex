@@ -161,7 +161,6 @@ defmodule PigeonWeb.TimerShowLive do
       <section class="section">
         <div class="section-head">
           <h2 class="section-title">Події</h2>
-          <span class="section-count">у порядку seq</span>
         </div>
         <Grid.grid
           id="timer-events"

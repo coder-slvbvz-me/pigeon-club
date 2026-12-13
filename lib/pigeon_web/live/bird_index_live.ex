@@ -16,6 +16,10 @@ defmodule PigeonWeb.BirdIndexLive do
   end
 
   @impl true
+  def handle_params(params, _uri, socket),
+    do: {:noreply, assign(socket, tab: if(params["tab"] == "lost", do: :lost, else: :reliable))}
+
+  @impl true
   def handle_info({:event_ingested, _}, socket), do: {:noreply, LiveRefresh.queue(socket)}
   def handle_info(:refresh, socket), do: {:noreply, socket |> LiveRefresh.done() |> load()}
 
@@ -111,7 +115,7 @@ defmodule PigeonWeb.BirdIndexLive do
       Grid.col(:rank, "#", type: :place, width: 76),
       Grid.col(:bird, "Птах", type: :ring, width: 210),
       Grid.col(:loft, "Голубʼятня", width: 130, filter: :select),
-      Grid.col(:reliability, "Надійність", type: :num, width: 160),
+      Grid.col(:reliability, "Надійність", type: :num, width: 160, tip: definitions()),
       Grid.col(:arrived, "Долетів", type: :num, width: 120),
       Grid.col(:speed, "Сер. швидкість", type: :num, width: 170),
       Grid.col(:place, "Сер. місце", type: :num, width: 130)
@@ -133,20 +137,31 @@ defmodule PigeonWeb.BirdIndexLive do
 
     ~H"""
     <Layouts.app flash={@flash} active={:birds}>
-      <Layouts.page_header title="Птахи сезону" updated_at={@updated_at}>
-        <:subtitle><.definitions /></:subtitle>
-      </Layouts.page_header>
+      <Layouts.page_header title="Птахи сезону" updated_at={@updated_at} />
 
       <div :if={@birds == []} id="no-birds" class="empty-state">
         <strong>Ще немає жодних перегонів із учасниками</strong>
         Статистика птахів з'явиться після перших перегонів.
       </div>
 
-      <section :if={@birds != []} id="reliable" class="section">
-        <div class="section-head">
-          <h2 class="section-title">Найнадійніші</h2>
-          <span class="section-count">{length(@ranking)}</span>
-        </div>
+      <Layouts.tabs
+        :if={@birds != []}
+        id="bird-tabs"
+        label="Списки птахів"
+        active={@tab}
+        tabs={[
+          {:reliable, "Найнадійніші", length(@ranking), ~p"/ui/birds"},
+          {:lost, "Губляться найчастіше", length(@lost), ~p"/ui/birds?tab=lost"}
+        ]}
+      />
+
+      <section
+        :if={@birds != [] and @tab == :reliable}
+        id="reliable"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="bird-tabs-reliable"
+      >
         <div :if={@ranking == []} class="empty-state">
           Поки що ні в кого немає достатньо стартів.
         </div>
@@ -160,12 +175,18 @@ defmodule PigeonWeb.BirdIndexLive do
         />
       </section>
 
-      <section :if={@lost != []} id="lost" class="section">
-        <div class="section-head">
-          <h2 class="section-title">Губляться найчастіше</h2>
-          <span class="section-count">{length(@lost)}</span>
+      <section
+        :if={@birds != [] and @tab == :lost}
+        id="lost"
+        class="section"
+        role="tabpanel"
+        aria-labelledby="bird-tabs-lost"
+      >
+        <div :if={@lost == []} class="empty-state">
+          Поки що ніхто не губився.
         </div>
         <Grid.grid
+          :if={@lost != []}
           id="lost-grid"
           label="Губляться найчастіше"
           file="hubliatsia"

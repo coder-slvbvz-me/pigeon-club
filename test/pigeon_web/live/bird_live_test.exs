@@ -68,9 +68,17 @@ defmodule PigeonWeb.BirdLiveTest do
     assert ua1["c"]["bird"]["sub"] == "зараз UA-901"
     assert nested_text(ua1) =~ "R2"
     assert cell(grid_row(view, "reliable-grid", "UA-2"), "reliability") == "67 %"
+    # what "reliability" means is the column tooltip, not text above the table
+    assert view |> element("#reliable-grid") |> render() =~ "Надійність — частка перегонів"
+    refute has_element?(view, "#lost-grid")
+
+    # the second list is a tab; the tab is in the URL
+    view |> element("#bird-tabs-lost") |> render_click()
+    assert_patch(view, ~p"/ui/birds?tab=lost")
+    assert has_element?(view, ~s(#bird-tabs-lost[aria-selected="true"]))
+    refute has_element?(view, "#reliable-grid")
     assert cell(grid_row(view, "lost-grid", "UA-2"), "lost") == "1 з 3"
     refute grid_row(view, "lost-grid", "UA-1")
-    assert has_element?(view, "#definitions")
   end
 
   test "unknown bird", %{conn: conn} do

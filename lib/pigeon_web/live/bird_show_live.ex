@@ -92,7 +92,7 @@ defmodule PigeonWeb.BirdShowLive do
           <dd class="kpi-value">{@bird.start_count}</dd>
         </div>
         <div class="kpi">
-          <dt class="kpi-label">Надійність</dt>
+          <dt class="kpi-label" title={definitions()}>Надійність</dt>
           <dd class="kpi-value">
             {percent(@bird.reliability)}<small>{@bird.arrived} з {@bird.judged}</small>
           </dd>
@@ -110,12 +110,10 @@ defmodule PigeonWeb.BirdShowLive do
           <dd class="kpi-value">{@bird.avg_place || "—"}</dd>
         </div>
       </dl>
-      <p class="hint"><.definitions /></p>
 
       <section class="section">
         <div class="section-head">
           <h2 class="section-title">Старти</h2>
-          <span class="section-count">новіші зверху</span>
         </div>
         <Grid.grid
           id="starts"
