@@ -170,6 +170,31 @@ defmodule Pigeon.ScoringTest do
     assert unranked(b)["UA-1"] == :no_arrival
   end
 
+  test "arrivals of one bird on several timers: the earliest known one counts" do
+    b =
+      bundle(
+        events: [
+          arrival("T1", 1, "UA-1", t("09:30")),
+          arrival("T2", 1, "UA-1", t("09:00"))
+        ]
+      )
+
+    assert [%{ring: "UA-1", speed_m_per_min: 1000.0}] = protocol(b)
+  end
+
+  test "arrivals of one bird on several timers: an unknown time on any of them makes it unranked" do
+    b =
+      bundle(
+        events: [
+          arrival("T1", 1, "UA-1", t("09:30")),
+          power_on("T2", 1, reset("00:00")),
+          arrival("T2", 2, "UA-1", reset("01:00"))
+        ]
+      )
+
+    assert unranked(b)["UA-1"] == :unverified_clock
+  end
+
   test "an entry without a distance for its loft is unranked" do
     b = bundle(distances_m: %{"L1" => 120_000}, events: [arrival("T2", 1, "UA-2", t("09:00"))])
     assert unranked(b)["UA-2"] == :no_distance
