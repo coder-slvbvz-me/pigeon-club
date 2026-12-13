@@ -12,6 +12,9 @@ defmodule Pigeon.Club do
     resource Pigeon.Club.RawEvent do
       define :record_raw_event, action: :create
       define :list_raw_events, action: :read
+      define :raw_event_journal, action: :journal
+      define :get_raw_event, action: :read, get_by: [:idempotency_key], not_found_error?: false
+      define :count_duplicate, action: :count_duplicate
     end
 
     resource Pigeon.Club.Race do

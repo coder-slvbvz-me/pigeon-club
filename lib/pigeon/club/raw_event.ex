@@ -12,6 +12,12 @@ defmodule Pigeon.Club.RawEvent do
   postgres do
     table "raw_events"
     repo Pigeon.Repo
+
+    custom_indexes do
+      index [:received_at]
+      index [:timer_id]
+      index [:race_id]
+    end
   end
 
   actions do
@@ -19,7 +25,30 @@ defmodule Pigeon.Club.RawEvent do
 
     create :create do
       primary? true
-      accept [:idempotency_key, :type, :payload]
+      accept [:idempotency_key, :type, :payload, :timer_id, :race_id]
+    end
+
+    update :count_duplicate do
+      description "A retry of this event arrived; it changed nothing."
+      require_atomic? true
+      change atomic_update(:duplicate_count, expr(duplicate_count + 1))
+      change set_attribute(:last_duplicate_at, &DateTime.utc_now/0)
+    end
+
+    read :journal do
+      description "Newest first, filtered, keyset-paginated (spec 014)."
+      argument :type, :string
+      argument :timer_id, :string
+      argument :race_id, :string
+      argument :newer_than, :utc_datetime_usec
+
+      filter expr(is_nil(^arg(:type)) or type == ^arg(:type))
+      filter expr(is_nil(^arg(:timer_id)) or timer_id == ^arg(:timer_id))
+      filter expr(is_nil(^arg(:race_id)) or race_id == ^arg(:race_id))
+      filter expr(is_nil(^arg(:newer_than)) or received_at > ^arg(:newer_than))
+
+      prepare build(sort: [received_at: :desc, id: :desc])
+      pagination keyset?: true, default_limit: 50, max_page_size: 200, required?: false
     end
   end
 
@@ -28,6 +57,11 @@ defmodule Pigeon.Club.RawEvent do
     attribute :idempotency_key, :string, allow_nil?: false, public?: true
     attribute :type, :string, allow_nil?: false, public?: true
     attribute :payload, :map, allow_nil?: false, public?: true
+    # copied from the payload for the journal filters
+    attribute :timer_id, :string, public?: true
+    attribute :race_id, :string, public?: true
+    attribute :duplicate_count, :integer, allow_nil?: false, default: 0, public?: true
+    attribute :last_duplicate_at, :utc_datetime_usec, public?: true
     create_timestamp :received_at
   end
 

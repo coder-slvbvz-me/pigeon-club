@@ -10,3 +10,8 @@ Read-дія над `RawEvent` з keyset-пагінацією Ash (`page: [keyset
 
 ## Файли
 `lib/pigeon/club/raw_event.ex` (read action), `lib/pigeon_web/live/event_log_live.ex`.
+
+## Як реалізовано
+- `RawEvent` отримав `timer_id` / `race_id` (копія з payload для фільтрів, з індексами), `duplicate_count` і `last_duplicate_at`. Міграція згенерована `mix ash.codegen raw_event_journal`; вручну додано лише заповнення `timer_id` / `race_id` для подій, збережених раніше.
+- Повтор збільшує лічильник атомарним `UPDATE` поза транзакцією прийому (best effort: збій лічильника не перетворює дублікат на помилку для відправника) і шле `{:event_duplicate, ...}` лише в топік `events`, бо результати не змінюються.
+- Read-дія `:journal` з фільтрами-аргументами й keyset-пагінацією; `EventLogLive` на streams: нові події вставляються зверху (`newer_than`), лічильник повтору оновлюється в рядку на місці.

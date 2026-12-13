@@ -58,6 +58,12 @@ defmodule PigeonWeb.Layouts do
         >
           Птахи
         </.link>
+        <.link
+          navigate={~p"/ui/events"}
+          class={["hover:underline", @active == :events && "text-primary font-medium"]}
+        >
+          Журнал
+        </.link>
         <span class="flex-1"></span>
         <.theme_toggle />
       </nav>

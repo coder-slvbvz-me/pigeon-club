@@ -6,7 +6,8 @@ defmodule Pigeon.Ingest do
 
     1. `RawEvent` with a unique idempotency key. A retried event collides
        here: the transaction is rolled back and the event is reported as a
-       duplicate. Nothing else is written, so the first version wins.
+       duplicate. No fact changes, so the first version wins; only the
+       stored event's retry counter is increased for the journal (spec 014).
     2. The typed fact (`Race` + entries, `TimerEvent`, `RingReplacement`).
 
   After commit, subscribers are notified through `Pigeon.Ingest.Notify`.
@@ -32,7 +33,12 @@ defmodule Pigeon.Ingest do
           # A unique violation on the raw event waits for the competing
           # transaction, so if the key exists now this event is a duplicate
           # (a retry or a concurrent copy).
-          if raw_event_exists?(key), do: {:ok, :duplicate}, else: rejected!(reason)
+          if raw_event_exists?(key) do
+            count_duplicate(key, type, attrs)
+            {:ok, :duplicate}
+          else
+            rejected!(reason)
+          end
       end
     end
   end
@@ -48,7 +54,13 @@ defmodule Pigeon.Ingest do
     do: "timer:" <> Jason.encode!([timer, seq])
 
   defp write(key, type, attrs, event) do
-    raw = %{idempotency_key: key, type: Atom.to_string(type), payload: event}
+    raw = %{
+      idempotency_key: key,
+      type: Atom.to_string(type),
+      payload: event,
+      timer_id: attrs[:timer_id],
+      race_id: attrs[:race_id]
+    }
 
     with {:ok, _} <- Club.record_raw_event(raw),
          {:ok, _} <- create(type, attrs) do
@@ -61,6 +73,16 @@ defmodule Pigeon.Ingest do
   defp create(:race, attrs), do: Club.ingest_race(attrs)
   defp create(:ring_replaced, attrs), do: Club.ingest_ring_replacement(attrs)
   defp create(_timer_event, attrs), do: Club.ingest_timer_event(attrs)
+
+  # The journal shows how often an event was retried (spec 014). Counting is
+  # best effort: the event was already handled, so a failure here must not
+  # turn a duplicate into an error for the sender.
+  defp count_duplicate(key, type, attrs) do
+    with {:ok, %{} = raw} <- Club.get_raw_event(key),
+         {:ok, _} <- Club.count_duplicate(raw) do
+      Notify.broadcast_duplicate(key, type, attrs)
+    end
+  end
 
   defp raw_event_exists?(key) do
     require Ash.Query
