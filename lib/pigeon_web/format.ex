@@ -40,6 +40,27 @@ defmodule PigeonWeb.Format do
     end
   end
 
+  @doc """
+  Clock correction: `+ 9 648 дн 09:00:00` or `− 00:00:02,5`. A reset clock
+  starts in 2000, so the correction is usually decades.
+  """
+  def offset(microseconds) when is_integer(microseconds) do
+    sign = if microseconds < 0, do: "− ", else: "+ "
+    us = abs(microseconds)
+    s = div(us, 1_000_000)
+    frac = rem(us, 1_000_000)
+    {days, s} = {div(s, 86_400), rem(s, 86_400)}
+    pad = &String.pad_leading(Integer.to_string(&1), 2, "0")
+    hms = "#{pad.(div(s, 3600))}:#{pad.(div(rem(s, 3600), 60))}:#{pad.(rem(s, 60))}"
+
+    hms =
+      if frac == 0,
+        do: hms,
+        else: hms <> "," <> String.trim_trailing(String.pad_leading("#{frac}", 6, "0"), "0")
+
+    sign <> if(days > 0, do: integer(days) <> " дн " <> hms, else: hms)
+  end
+
   @doc "`2 год 14 хв 05 с`"
   def duration(nil), do: "—"
 

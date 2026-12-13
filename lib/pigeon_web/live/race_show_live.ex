@@ -3,6 +3,7 @@ defmodule PigeonWeb.RaceShowLive do
   use PigeonWeb, :live_view
 
   alias Pigeon.Ingest.Notify
+  alias PigeonWeb.LiveRefresh
   alias PigeonWeb.{Format, ResultBreakdown}
 
   @impl true
@@ -17,16 +18,10 @@ defmodule PigeonWeb.RaceShowLive do
   end
 
   @impl true
-  def handle_info({:event_ingested, _}, %{assigns: %{refresh_queued: true}} = socket),
-    do: {:noreply, socket}
-
-  def handle_info({:event_ingested, _}, socket) do
-    schedule_refresh(debounce_ms())
-    {:noreply, assign(socket, refresh_queued: true)}
-  end
+  def handle_info({:event_ingested, _}, socket), do: {:noreply, LiveRefresh.queue(socket)}
 
   def handle_info(:refresh, socket),
-    do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
+    do: {:noreply, socket |> LiveRefresh.done() |> load()}
 
   @impl true
   def handle_event("toggle", %{"ring" => ring}, socket) do
@@ -198,13 +193,8 @@ defmodule PigeonWeb.RaceShowLive do
   end
 
   defp corrected_title(%{clock_status: :corrected, offset_us: offset}),
-    do: "Годинник таймера виправлено за clock_check: зсув #{Format.duration(abs(offset))}"
+    do:
+      "Годинник таймера скидався; час виправлено за clock_check, поправка #{Format.offset(offset)}"
 
   defp corrected_title(_), do: nil
-
-  defp schedule_refresh(0), do: send(self(), :refresh)
-  defp schedule_refresh(ms), do: Process.send_after(self(), :refresh, ms)
-
-  # Many events arrive in bursts; refresh at most once per interval.
-  defp debounce_ms, do: Application.get_env(:pigeon, :ui_refresh_debounce_ms, 500)
 end

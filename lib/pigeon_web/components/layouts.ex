@@ -46,6 +46,12 @@ defmodule PigeonWeb.Layouts do
         >
           Перегони
         </.link>
+        <.link
+          navigate={~p"/ui/timers"}
+          class={["hover:underline", @active == :timers && "text-primary font-medium"]}
+        >
+          Таймери
+        </.link>
         <span class="flex-1"></span>
         <.theme_toggle />
       </nav>

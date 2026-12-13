@@ -6,6 +6,7 @@ defmodule PigeonWeb.ResultBreakdown do
   `Pigeon.Scoring` returned.
   """
   use Phoenix.Component
+  use PigeonWeb, :verified_routes
 
   import PigeonWeb.RaceComponents
   alias PigeonWeb.Format
@@ -56,15 +57,19 @@ defmodule PigeonWeb.ResultBreakdown do
             id={"arrival-#{a.timer_id}-#{a.seq}"}
             class={["border-b border-base-200", a.counted? && "font-semibold"]}
           >
-            <td class="py-1 pr-3 font-mono">{a.timer_id} · #{a.seq}</td>
+            <td class="py-1 pr-3 font-mono">
+              <.link navigate={~p"/ui/timers/#{a.timer_id}"} class="text-primary hover:underline">
+                {a.timer_id}
+              </.link>
+              · #{a.seq}
+            </td>
             <td class="py-1 pr-3 font-mono">{Enum.join(a.ring_chain, " → ")}</td>
             <td class="py-1 pr-3 tabular-nums">{Format.clock(a.clock)}</td>
             <td class="py-1 pr-3">
               <.time at={a.true_time} approx={a.clock_status == :corrected} />
               <div :if={a.clock_status == :corrected} class="text-xs opacity-80">
-                світло вимкнули (power_on #{a.power_on_seq}), годинник звірено (clock_check #{a.check_seq}), поправка {signed(
-                  a.offset_us
-                )}
+                світло вимкнули (power_on #{a.power_on_seq}), годинник звірено (clock_check #{a.check_seq}),
+                поправка {Format.offset(a.offset_us)}
               </div>
               <div :if={a.clock_status == :unverified} class="text-xs opacity-80">
                 світло вимкнули (power_on #{a.power_on_seq}), звірки ще немає
@@ -89,9 +94,4 @@ defmodule PigeonWeb.ResultBreakdown do
   end
 
   defp note(key), do: Map.fetch!(@notes, key)
-
-  defp signed(us) do
-    sign = if us < 0, do: "−", else: "+"
-    sign <> " " <> Format.duration(abs(us)) <> " від показу годинника"
-  end
 end

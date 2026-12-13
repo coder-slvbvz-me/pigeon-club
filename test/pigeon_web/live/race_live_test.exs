@@ -191,7 +191,7 @@ defmodule PigeonWeb.RaceLiveTest do
       assert row =~ "UA-901 → UA-1"
       assert row =~ "power_on #1"
       assert row =~ "clock_check #3"
-      assert row =~ "поправка + "
+      assert row =~ "поправка + 9 648 дн 07:00:00"
       assert row =~ "≈ 01.06.2026 12:00:00"
       assert view |> element("#formula-UA-1") |> render() =~ "120 000 м ÷ (7 200 с ÷ 60) ="
     end

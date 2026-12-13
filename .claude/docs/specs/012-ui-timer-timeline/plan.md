@@ -11,3 +11,9 @@
 
 ## Файли
 `lib/pigeon/club.ex` (interfaces), `lib/pigeon_web/live/{timer_index_live,timer_show_live}.ex`.
+
+## Як реалізовано
+- Розрахунок — чистий `Pigeon.Scoring.Timeline.build/2` поверх того самого `Clock.resolve/1`, що й у результатах (тест «true times agree with the race results»). Завантаження — `Pigeon.Club.Timers` (`list/0`, `get/1`); нових Ash-дій не знадобилось: вистачило `list_timer_events` і `timer_events_for_timers`.
+- «Мовчить» рахується від `inserted_at` останньої події; поріг `:timer_silence_s` (30 хв).
+- Поправка годинника показується в днях (`+ 9 648 дн 08:00:00`): скинутий годинник стартує з 2000 року.
+- Логіку оновлення LiveView винесено в `PigeonWeb.LiveRefresh`.

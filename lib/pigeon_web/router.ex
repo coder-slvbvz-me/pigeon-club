@@ -35,5 +35,7 @@ defmodule PigeonWeb.Router do
 
     live "/races", RaceIndexLive
     live "/races/:race_id", RaceShowLive
+    live "/timers", TimerIndexLive
+    live "/timers/:timer_id", TimerShowLive
   end
 end

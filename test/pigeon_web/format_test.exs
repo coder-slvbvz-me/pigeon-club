@@ -28,4 +28,16 @@ defmodule PigeonWeb.FormatTest do
     assert Format.utc(summer) == "2026-06-01T07:12:30Z"
     assert Format.local(~U[2026-01-15 07:00:00Z]) == "15.01.2026 09:00:00"
   end
+
+  test "clock offset" do
+    assert Format.offset((9648 * 24 + 9) * 3600 * 1_000_000) == "+ 9#{@thin}648 дн 09:00:00"
+    assert Format.offset(-2_500_000) == "− 00:00:02,5"
+    assert Format.offset(0) == "+ 00:00:00"
+  end
+
+  test "integers and seconds" do
+    assert Format.integer(120_000) == "120#{@thin}000"
+    assert Format.seconds(7_200_000_000) == "7#{@thin}200"
+    assert Format.seconds(7_200_500_000) == "7#{@thin}200,5"
+  end
 end

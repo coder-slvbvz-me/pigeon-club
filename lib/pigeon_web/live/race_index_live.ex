@@ -3,6 +3,7 @@ defmodule PigeonWeb.RaceIndexLive do
   use PigeonWeb, :live_view
 
   alias Pigeon.Ingest.Notify
+  alias PigeonWeb.LiveRefresh
   alias PigeonWeb.Format
 
   @impl true
@@ -12,16 +13,10 @@ defmodule PigeonWeb.RaceIndexLive do
   end
 
   @impl true
-  def handle_info({:event_ingested, _}, %{assigns: %{refresh_queued: true}} = socket),
-    do: {:noreply, socket}
-
-  def handle_info({:event_ingested, _}, socket) do
-    schedule_refresh(debounce_ms())
-    {:noreply, assign(socket, refresh_queued: true)}
-  end
+  def handle_info({:event_ingested, _}, socket), do: {:noreply, LiveRefresh.queue(socket)}
 
   def handle_info(:refresh, socket),
-    do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
+    do: {:noreply, socket |> LiveRefresh.done() |> load()}
 
   defp load(socket) do
     races =
@@ -105,10 +100,4 @@ defmodule PigeonWeb.RaceIndexLive do
     </Layouts.app>
     """
   end
-
-  defp schedule_refresh(0), do: send(self(), :refresh)
-  defp schedule_refresh(ms), do: Process.send_after(self(), :refresh, ms)
-
-  # Many events arrive in bursts; refresh at most once per interval.
-  defp debounce_ms, do: Application.get_env(:pigeon, :ui_refresh_debounce_ms, 500)
 end
