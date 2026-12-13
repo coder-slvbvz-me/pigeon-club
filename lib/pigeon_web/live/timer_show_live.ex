@@ -7,7 +7,7 @@ defmodule PigeonWeb.TimerShowLive do
   alias Pigeon.Club.Timers
   alias Pigeon.Ingest.Notify
   alias Pigeon.Scoring.Timeline
-  alias PigeonWeb.{Format, LiveRefresh}
+  alias PigeonWeb.{Format, Grid, LiveRefresh}
 
   @impl true
   def mount(%{"timer_id" => timer_id}, _session, socket) do
@@ -29,108 +29,159 @@ defmodule PigeonWeb.TimerShowLive do
 
     assign(socket,
       timeline: timeline,
+      rows: if(timeline, do: Enum.map(timeline.events, &row(&1, timeline.segments)), else: []),
       silent?: timeline != nil and Timeline.silent?(timeline, now, Timers.silence_s()),
       updated_at: now
     )
+  end
+
+  defp row(e, segments) do
+    %{
+      id: to_string(e.seq),
+      tone: if(e.gap_after, do: "warn"),
+      c: %{
+        "seq" => Grid.num(e.seq, to_string(e.seq)),
+        "segment" => segment_cell(Enum.find(segments, &(&1.index == e.segment))),
+        "type" => Grid.cell(type_label(e.type), badge: type_tone(e.type)),
+        "clock" =>
+          Grid.cell(Format.clock(e.clock), sort: DateTime.to_unix(e.clock, :microsecond)),
+        "true" =>
+          if(e.status == :unverified,
+            do: Grid.cell("невідомо", badge: :bad, tip: "Годинник скинуто, звірки ще немає"),
+            else: Grid.time(e.true_time, approx: e.status == :corrected)
+          ),
+        "ring" =>
+          if(e.ring, do: Grid.cell(e.ring, href: ~p"/ui/birds/#{e.ring}"), else: Grid.blank()),
+        "race" =>
+          if(e.race_id,
+            do: Grid.cell(e.race_id, href: ~p"/ui/races/#{e.race_id}"),
+            else: Grid.blank()
+          ),
+        "details" => details(e)
+      }
+    }
+  end
+
+  defp segment_cell(%{index: 0}), do: Grid.cell("до вимкнень", sort: 0)
+  defp segment_cell(%{index: i}), do: Grid.cell("після №#{i}", sort: i)
+
+  defp details(%{gap_after: gap}) when not is_nil(gap),
+    do: Grid.cell("далі " <> String.downcase(gap_text(gap)), badge: :warn)
+
+  defp details(%{type: :clock_check, check_true_time: t}) when not is_nil(t),
+    do: Grid.cell("справжній час " <> Format.local(t), tip: "UTC: " <> Format.utc(t))
+
+  defp details(_), do: Grid.blank()
+
+  defp type_tone(:arrival), do: :ok
+  defp type_tone(:power_on), do: :warn
+  defp type_tone(:clock_check), do: :info
+
+  defp columns do
+    [
+      Grid.col(:seq, "seq", type: :num, width: 90),
+      Grid.col(:segment, "Відрізок", width: 140, filter: :select),
+      Grid.col(:type, "Подія", type: :badge, width: 200),
+      Grid.col(:clock, "Годинник таймера", type: :mono, width: 200),
+      Grid.col(true, "Справжній час", type: :time, width: 210),
+      Grid.col(:ring, "Кільце", type: :ring, width: 170),
+      Grid.col(:race, "Перегони", type: :mono, width: 140),
+      Grid.col(:details, "Деталі", width: 280)
+    ]
   end
 
   @impl true
   def render(%{timeline: nil} = assigns) do
     ~H"""
     <Layouts.app flash={@flash} active={:timers}>
-      <nav class="text-sm opacity-70">
-        <.link navigate={~p"/ui/timers"} class="hover:underline">Таймери</.link> › {@timer_id}
-      </nav>
-      <h1 class="text-2xl font-semibold">Таймер не знайдено</h1>
-      <p id="not-found">
-        Таймер <span class="font-mono">{@timer_id}</span> ще нічого не надсилав.
-      </p>
+      <Layouts.page_header title={@timer_id} crumbs={[{"Таймери", ~p"/ui/timers"}]} />
+      <div id="not-found" class="empty-state">
+        <strong>Таймер не знайдено</strong>
+        <span>Таймер <span class="mono">{@timer_id}</span> ще нічого не надсилав.</span>
+      </div>
     </Layouts.app>
     """
   end
 
   def render(assigns) do
+    assigns = assign(assigns, :columns, columns())
+
     ~H"""
     <Layouts.app flash={@flash} active={:timers}>
-      <nav class="text-sm opacity-70">
-        <.link navigate={~p"/ui/timers"} class="hover:underline">Таймери</.link> › {@timer_id}
-      </nav>
+      <Layouts.page_header
+        title={@timer_id}
+        crumbs={[{"Таймери", ~p"/ui/timers"}]}
+        updated_at={@updated_at}
+      />
 
-      <div class="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 class="text-2xl font-semibold">Таймер <span class="font-mono">{@timer_id}</span></h1>
-        <p class="text-sm opacity-70">оновлено о {Format.local_time(@updated_at)}</p>
-      </div>
-
-      <p :if={@silent?} id="silent" role="status" class="rounded bg-error/20 p-3">
+      <p :if={@silent?} id="silent" role="status" class="callout" data-tone="bad">
         Таймер мовчить з <.time at={@timeline.last_received_at} />.
       </p>
 
-      <section :if={@timeline.anomalies != []} id="anomalies" class="rounded bg-warning/20 p-3">
-        <h2 class="font-semibold">Аномалії</h2>
-        <ul class="mt-1 list-disc pl-5 text-sm">
-          <li :for={a <- @timeline.anomalies}>{anomaly_text(a)}</li>
-        </ul>
+      <section class="section" aria-label="Відрізки годинника">
+        <div class="segments">
+          <div
+            :for={seg <- @timeline.segments}
+            id={"segment-#{seg.index}"}
+            class="segment"
+            data-tone={segment_tone(seg)}
+            style={"flex-grow: #{max(Enum.count(@timeline.events, &(&1.segment == seg.index)), 1)}"}
+          >
+            <p class="segment-title">
+              <span>{segment_title(seg)}</span>
+              <span class="section-count">
+                {Enum.count(@timeline.events, &(&1.segment == seg.index))} под.
+              </span>
+            </p>
+            <p>{segment_clock(seg)}</p>
+          </div>
+        </div>
       </section>
 
       <section
-        :for={seg <- @timeline.segments}
-        id={"segment-#{seg.index}"}
-        class="space-y-2"
+        :if={@timeline.anomalies != []}
+        id="anomalies"
+        class="callout"
+        data-tone="warn"
       >
-        <h2 class="text-lg font-semibold">
-          {segment_title(seg)}
-        </h2>
-        <p class="text-sm opacity-80">{segment_clock(seg)}</p>
-        <table class="w-full text-left text-sm">
-          <caption class="sr-only">Події відрізка {seg.index}</caption>
-          <thead class="border-b border-base-300">
-            <tr>
-              <th scope="col" class="py-1 pr-3 text-right">seq</th>
-              <th scope="col" class="py-1 pr-3">Подія</th>
-              <th scope="col" class="py-1 pr-3">Годинник таймера</th>
-              <th scope="col" class="py-1 pr-3">Справжній час</th>
-              <th scope="col" class="py-1 pr-3">Деталі</th>
-            </tr>
-          </thead>
-          <tbody :for={e <- Enum.filter(@timeline.events, &(&1.segment == seg.index))}>
-            <tr id={"event-#{e.seq}"} class="border-b border-base-200">
-              <td class="py-1 pr-3 text-right tabular-nums">{e.seq}</td>
-              <td class="py-1 pr-3">{type_label(e.type)}</td>
-              <td class="py-1 pr-3 tabular-nums">{Format.clock(e.clock)}</td>
-              <td class="py-1 pr-3">
-                <.time at={e.true_time} approx={e.status == :corrected} />
-                <span :if={e.status == :unverified} class="opacity-70">невідомо</span>
-              </td>
-              <td class="py-1 pr-3">
-                <span :if={e.type == :arrival}>
-                  <span class="font-mono">{e.ring}</span>
-                  ·
-                  <.link
-                    navigate={~p"/ui/races/#{e.race_id}"}
-                    class="text-primary hover:underline font-mono"
-                  >
-                    {e.race_id}
-                  </.link>
-                </span>
-                <span :if={e.type == :clock_check}>
-                  справжній час <.time at={e.check_true_time} />
-                </span>
-              </td>
-            </tr>
-            <tr :if={e.gap_after} id={"gap-after-#{e.seq}"} class="bg-warning/20">
-              <td colspan="5" class="py-1 pr-3 text-center">
-                {gap_text(e.gap_after)}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        <p class="callout-title">
+          Аномалії <span class="count">{length(@timeline.anomalies)}</span>
+        </p>
+        <ul>
+          <li :for={a <- Enum.take(@timeline.anomalies, 5)}>{anomaly_text(a)}</li>
+        </ul>
+        <details :if={length(@timeline.anomalies) > 5}>
+          <summary>Ще {length(@timeline.anomalies) - 5}</summary>
+          <ul>
+            <li :for={a <- Enum.drop(@timeline.anomalies, 5)}>{anomaly_text(a)}</li>
+          </ul>
+        </details>
+      </section>
+
+      <section class="section">
+        <div class="section-head">
+          <h2 class="section-title">Події</h2>
+          <span class="section-count">у порядку seq</span>
+        </div>
+        <Grid.grid
+          id="timer-events"
+          label={"Події таймера #{@timer_id}"}
+          file={"taimer-#{@timer_id}"}
+          columns={@columns}
+          rows={@rows}
+        />
       </section>
     </Layouts.app>
     """
   end
 
+  defp segment_tone(%{index: 0}), do: nil
+  defp segment_tone(%{status: :corrected}), do: "warn"
+  defp segment_tone(%{status: :unverified}), do: "bad"
+  defp segment_tone(_), do: nil
+
   defp segment_title(%{index: 0}), do: "До першого вимкнення світла"
-  defp segment_title(%{index: i, first_seq: seq}), do: "Після вимкнення світла №#{i} (seq #{seq})"
+  defp segment_title(%{index: i, first_seq: seq}), do: "⚡ Після вимкнення №#{i} (seq #{seq})"
 
   defp segment_clock(%{index: 0}), do: "Годинник показує справжній час."
 

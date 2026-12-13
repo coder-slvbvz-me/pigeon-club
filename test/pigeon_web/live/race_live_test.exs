@@ -2,6 +2,7 @@ defmodule PigeonWeb.RaceLiveTest do
   use PigeonWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import PigeonWeb.GridHelpers
 
   @race %{
     "type" => "race",
@@ -35,12 +36,16 @@ defmodule PigeonWeb.RaceLiveTest do
   test "the race list shows races and updates when events arrive", %{conn: conn} do
     ingest!(@race)
     {:ok, view, _} = live(conn, ~p"/ui/races")
-    assert has_element?(view, "#race-R1", "R1")
-    assert view |> element("#race-R1") |> render() =~ "—"
+    row = grid_row(view, "races", "R1")
+    assert row["href"] == "/ui/races/R1"
+    assert cell(row, "leader") == "—"
 
     ingest!(arrival("T1", 1, "UA-1", "2026-06-01T09:00:00Z"))
     assert_receive_refresh(view)
-    assert view |> element("#race-R1") |> render() =~ "UA-1"
+    row = grid_row(view, "races", "R1")
+    assert cell(row, "leader") == "UA-1"
+    assert cell(row, "speed") == "1 000,00 м/хв"
+    assert row["c"]["ranked"]["sub"] == "з 3"
   end
 
   test "results page matches the API and explains statuses", %{conn: conn} do
@@ -76,14 +81,24 @@ defmodule PigeonWeb.RaceLiveTest do
              %{"ring" => "UA-1", "speed_m_per_min" => 1000.0}
            ] = api
 
-    assert view |> element("#results #ring-UA-2") |> render() =~ "1 250,00 м/хв"
-    ua1 = view |> element("#results #ring-UA-1") |> render()
-    assert ua1 =~ "1 000,00 м/хв"
-    assert ua1 =~ "→ UA-901 (замінено)"
-    assert ua1 =~ "≈ виправлено"
+    # the grid shows the same rings, in the same order, with the same speeds
+    rows = grid_rows(view, "results")
+    assert Enum.map(rows, & &1["id"]) == Enum.map(api, & &1["ring"])
 
-    assert view |> element("#unranked #ring-UA-3") |> render() =~ "немає"
-    assert view |> element("#not-entered") |> render() =~ "UA-77"
+    assert Enum.map(rows, &get_in(&1, ["c", "speed", "s"])) ==
+             Enum.map(api, & &1["speed_m_per_min"])
+
+    [ua2, ua1] = rows
+    assert cell(ua2, "speed") == "1 250,00 м/хв"
+    assert ua2["c"]["speed"]["bar"] == 1.0
+    assert cell(ua1, "speed") == "1 000,00 м/хв"
+    assert ua1["c"]["ring"]["sub"] == "→ UA-901 (замінено)"
+    assert cell(ua1, "status") == "≈ виправлено"
+    assert ua1["c"]["status"]["b"] == "warn"
+    assert ua1["tone"] == "warn"
+
+    assert cell(grid_row(view, "unranked-grid", "UA-3"), "status") == "немає"
+    assert cell(grid_row(view, "not-entered-grid", "T2-2"), "ring") == "UA-77"
     assert html =~ "Випуск"
   end
 
@@ -94,7 +109,7 @@ defmodule PigeonWeb.RaceLiveTest do
 
     ingest!(arrival("T1", 1, "UA-1", "2026-06-01T09:00:00Z"))
     assert_receive_refresh(view)
-    assert has_element?(view, "#results #ring-UA-1")
+    assert grid_ids(view, "results") == ["UA-1"]
   end
 
   test "unknown race", %{conn: conn} do
@@ -157,52 +172,61 @@ defmodule PigeonWeb.RaceLiveTest do
       :ok
     end
 
-    defp open(view, section, ring) do
-      view |> element("##{section} #ring-#{ring} button") |> render_click()
-      view |> element("#breakdown-#{ring}") |> render()
+    # the nested arrivals table of a row, by arrival id
+    defp arrival_row(row, id) do
+      row["x"]
+      |> Enum.find(&(&1["kind"] == "table"))
+      |> Map.fetch!("rows")
+      |> Enum.find(&(&1["id"] == id))
     end
 
-    test "is closed until asked for", %{conn: conn} do
+    defp block(row, kind), do: Enum.find(row["x"], &(&1["kind"] == kind))
+
+    test "every row carries its breakdown; ?ring= opens it", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/ui/races/R1")
-      refute has_element?(view, "[id^=breakdown-]")
+      assert view |> element("#results") |> render() =~ ~s(data-open="[]")
 
-      open(view, "results", "UA-2")
-      assert has_element?(view, "#breakdown-UA-2")
-
-      view |> element("#results #ring-UA-2 button") |> render_click()
-      refute has_element?(view, "#breakdown-UA-2")
+      {:ok, view, _} = live(conn, ~p"/ui/races/R1?ring=UA-2")
+      assert view |> element("#results") |> render() =~ ~s(data-open="[&quot;UA-2&quot;]")
+      assert grid_row(view, "results", "UA-2")["x"] != []
     end
 
     test "exact arrival: counted, repeat explained, speed formula", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/ui/races/R1")
-      html = open(view, "results", "UA-2")
+      row = grid_row(view, "results", "UA-2")
 
-      assert view |> element("#arrival-T2-1") |> render() =~ "зараховано"
-      assert view |> element("#arrival-T2-2") |> render() =~ "повторний захід"
-      assert html =~ "100 000 м ÷ (4 800 с ÷ 60) ="
-      assert view |> element("#formula-UA-2") |> render() =~ "1 250,00 м/хв"
+      assert cell(arrival_row(row, "arrival-T2-1"), "note") == "зараховано"
+      assert arrival_row(row, "arrival-T2-1")["em"]
+      assert cell(arrival_row(row, "arrival-T2-2"), "note") =~ "повторний захід"
+
+      formula = block(row, "formula")
+      assert formula["id"] == "formula-UA-2"
+      assert formula["v"] =~ "100 000 м ÷ (4 800 с ÷ 60) ="
+      assert formula["strong"] == "1 250,00 м/хв"
     end
 
     test "corrected clock and replaced ring: power_on, clock_check and offset", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/ui/races/R1")
-      open(view, "results", "UA-1")
-      row = view |> element("#arrival-T1-2") |> render()
+      row = grid_row(view, "results", "UA-1")
+      arrival = arrival_row(row, "arrival-T1-2")
 
-      assert row =~ "UA-901 → UA-1"
-      assert row =~ "power_on #1"
-      assert row =~ "clock_check #3"
-      assert row =~ "поправка + 9 648 дн 07:00:00"
-      assert row =~ "≈ 01.06.2026 12:00:00"
-      assert view |> element("#formula-UA-1") |> render() =~ "120 000 м ÷ (7 200 с ÷ 60) ="
+      assert cell(arrival, "ring") == "UA-901 → UA-1"
+      sub = arrival["c"]["true"]["sub"]
+      assert sub =~ "power_on #1"
+      assert sub =~ "clock_check #3"
+      assert sub =~ "поправка + 9 648 дн 07:00:00"
+      assert cell(arrival, "true") == "≈ 01.06.2026 12:00:00"
+      assert block(row, "formula")["v"] =~ "120 000 м ÷ (7 200 с ÷ 60) ="
     end
 
     test "unverified clock: the reason is visible", %{conn: conn} do
       {:ok, view, _} = live(conn, ~p"/ui/races/R1")
-      html = open(view, "unranked", "UA-3")
+      row = grid_row(view, "unranked-grid", "UA-3")
 
-      assert view |> element("#arrival-T3-2") |> render() =~ "звірки ще немає"
-      assert html =~ "годинник таймера ще не звірили"
-      refute html =~ "Швидкість ="
+      assert arrival_row(row, "arrival-T3-2")["c"]["true"]["sub"] =~ "звірки ще немає"
+      assert nested_text(row) =~ "годинник таймера ще не звірили"
+      refute nested_text(row) =~ "Швидкість ="
+      assert cell(row, "reason") =~ "годинник таймера ще не звірили"
     end
   end
 
@@ -227,7 +251,7 @@ defmodule PigeonWeb.RaceLiveTest do
     assert anomalies =~ ~s(href="/ui/timers/T1")
     assert anomalies =~ "годинник не звіряли"
 
-    assert view |> element("#not-entered") |> render() =~
-             "кільце вказане як заміна для кількох птахів"
+    assert [outside] = grid_rows(view, "not-entered-grid")
+    assert cell(outside, "reason") == "кільце вказане як заміна для кількох птахів"
   end
 end

@@ -2,6 +2,7 @@ defmodule PigeonWeb.TimerLiveTest do
   use PigeonWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import PigeonWeb.GridHelpers
 
   defp ingest!(event), do: {:ok, _} = Pigeon.Ingest.ingest(event)
 
@@ -31,11 +32,14 @@ defmodule PigeonWeb.TimerLiveTest do
 
   test "timer list shows power cuts and anomalies", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/timers")
-    row = view |> element("#timer-T1") |> render()
-    assert row =~ "T1"
+    row = grid_row(view, "timers", "T1")
+    assert row["href"] == "/ui/timers/T1"
     # 5 events, 2 arrivals, 2 power cuts, 2 anomalies (gap 4→7, unverified segment)
-    assert row =~ ~r/>\s*5\s*<.*>\s*2\s*<.*>\s*2\s*<.*>\s*2\s*</s
-    refute row =~ "мовчить"
+    assert {cell(row, "events"), cell(row, "arrivals"), cell(row, "cuts"), cell(row, "anomalies")} ==
+             {"5", "2", "⚡ 2", "2"}
+
+    assert cell(row, "state") == "на зв'язку"
+    assert nested_text(row) =~ "Пропущено події між seq 4 і seq 7"
   end
 
   test "timeline shows segments, offsets, gaps and anomalies", %{conn: conn} do
@@ -44,9 +48,11 @@ defmodule PigeonWeb.TimerLiveTest do
     assert view |> element("#segment-0") |> render() =~ "справжній час"
     seg1 = view |> element("#segment-1") |> render()
     assert seg1 =~ "Звірка seq 4 дає поправку + 9 648 дн 08:00:00"
-    assert view |> element("#event-3") |> render() =~ "≈ 01.06.2026 12:00:00"
+    assert cell(grid_row(view, "timer-events", "3"), "true") == "≈ 01.06.2026 12:00:00"
     assert view |> element("#segment-2") |> render() =~ "звірки ще немає"
-    assert view |> element("#gap-after-4") |> render() =~ "Пропущено seq 5–6"
+    gap = grid_row(view, "timer-events", "4")
+    assert cell(gap, "details") == "далі пропущено seq 5–6"
+    assert gap["tone"] == "warn"
 
     anomalies = view |> element("#anomalies") |> render()
     assert anomalies =~ "Пропущено події між seq 4 і seq 7"
@@ -60,14 +66,14 @@ defmodule PigeonWeb.TimerLiveTest do
     {:ok, :duplicate} = Pigeon.Ingest.ingest(ev("power_on", 7, "2000-01-01T00:00:00Z"))
     render(view)
     refute_received {:DOWN, ^ref, :process, _, _}
-    assert has_element?(view, "#timer-T1")
+    assert grid_row(view, "timers", "T1")
   end
 
   test "updates when the timer sends more", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/timers/T1")
     ingest!(ev("arrival", 8, "2000-01-01T00:30:00Z", %{"race_id" => "R1", "ring" => "UA-1"}))
     render(view)
-    assert has_element?(view, "#event-8")
+    assert grid_row(view, "timer-events", "8")
   end
 
   test "silent timer", %{conn: conn} do
@@ -85,7 +91,7 @@ defmodule PigeonWeb.TimerLiveTest do
 
   test "the result breakdown links to the timer", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/races/R1")
-    view |> element("#results #ring-UA-1 button") |> render_click()
-    assert has_element?(view, ~s|#breakdown-UA-1 a[href="/ui/timers/T1"]|)
+    [table] = grid_row(view, "results", "UA-1")["x"] |> Enum.filter(&(&1["kind"] == "table"))
+    assert Enum.any?(table["rows"], &(get_in(&1, ["c", "timer", "h"]) == "/ui/timers/T1"))
   end
 end

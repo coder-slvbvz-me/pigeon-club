@@ -20,6 +20,16 @@ defmodule PigeonWeb.FormatTest do
   test "duration" do
     assert Format.duration((2 * 3600 + 14 * 60 + 5) * 1_000_000) == "2 год 14 хв 05 с"
     assert Format.duration(65 * 1_000_000) == "1 хв 05 с"
+    assert Format.hms((2 * 3600 + 14 * 60 + 5) * 1_000_000) == "2:14:05"
+  end
+
+  test "Ukrainian plurals" do
+    forms =
+      for n <- [1, 2, 5, 11, 12, 21, 22, 25, 111, 1733],
+          do: Format.plural(n, "подія", "події", "подій")
+
+    assert forms ==
+             ~w(подія події подій подій подій подія події подій подій події)
   end
 
   test "times are shown in club time (Kyiv), UTC in tooltips" do

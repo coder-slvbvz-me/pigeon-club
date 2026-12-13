@@ -62,7 +62,7 @@ defmodule Pigeon.Club.RawEvent do
       filter expr(is_nil(^arg(:newer_than)) or received_at > ^arg(:newer_than))
 
       prepare build(sort: [received_at: :desc, id: :desc])
-      pagination keyset?: true, default_limit: 50, max_page_size: 200, required?: false
+      pagination keyset?: true, default_limit: 50, max_page_size: 1000, required?: false
     end
   end
 

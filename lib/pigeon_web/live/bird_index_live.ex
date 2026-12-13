@@ -7,7 +7,7 @@ defmodule PigeonWeb.BirdIndexLive do
   alias Pigeon.Club.Birds, as: ClubBirds
   alias Pigeon.Ingest.Notify
   alias Pigeon.Scoring.Birds
-  alias PigeonWeb.{Format, LiveRefresh}
+  alias PigeonWeb.{Format, Grid, LiveRefresh, RaceComponents}
 
   @impl true
   def mount(_params, _session, socket) do
@@ -21,101 +21,159 @@ defmodule PigeonWeb.BirdIndexLive do
 
   defp load(socket) do
     birds = ClubBirds.list()
+    ranking = Birds.reliability_ranking(birds)
+    lost = birds |> Birds.most_lost() |> Enum.take(50)
 
     assign(socket,
       birds: birds,
-      ranking: Birds.reliability_ranking(birds),
-      lost: birds |> Birds.most_lost() |> Enum.take(10),
+      ranking: ranking,
+      ranking_rows: ranking |> Enum.with_index(1) |> Enum.map(&ranking_row/1),
+      lost_rows: Enum.map(lost, &lost_row/1),
+      lost: lost,
       updated_at: DateTime.utc_now()
     )
   end
 
-  @impl true
-  def render(assigns) do
-    ~H"""
-    <Layouts.app flash={@flash} active={:birds}>
-      <div class="flex items-baseline justify-between gap-4">
-        <h1 class="text-2xl font-semibold">Птахи сезону</h1>
-        <p class="text-sm opacity-70">оновлено о {Format.local_time(@updated_at)}</p>
-      </div>
-      <.definitions />
-
-      <p :if={@birds == []} id="no-birds" class="rounded border border-base-300 p-6">
-        Ще немає жодних перегонів із учасниками.
-      </p>
-
-      <section :if={@birds != []} id="reliable" class="space-y-2">
-        <h2 class="text-lg font-semibold">Найнадійніші</h2>
-        <p :if={@ranking == []} class="opacity-70">
-          Поки що ні в кого немає достатньо стартів.
-        </p>
-        <table :if={@ranking != []} class="w-full text-left">
-          <caption class="sr-only">Рейтинг надійності</caption>
-          <thead class="border-b border-base-300 text-sm">
-            <tr>
-              <th scope="col" class="py-2 pr-4 text-right">#</th>
-              <th scope="col" class="py-2 pr-4">Птах</th>
-              <th scope="col" class="py-2 pr-4">Голубʼятня</th>
-              <th scope="col" class="py-2 pr-4 text-right">Надійність</th>
-              <th scope="col" class="py-2 pr-4 text-right">Долетів</th>
-              <th scope="col" class="py-2 pr-4 text-right">Сер. швидкість</th>
-              <th scope="col" class="py-2 pr-4 text-right">Сер. місце</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              :for={{b, i} <- Enum.with_index(@ranking, 1)}
-              id={"reliable-#{b.ring}"}
-              class="border-b border-base-200 even:bg-base-200/40"
-            >
-              <td class="py-2 pr-4 text-right tabular-nums">{i}</td>
-              <td class="py-2 pr-4"><.bird_link bird={b} /></td>
-              <td class="py-2 pr-4">{b.loft_id}</td>
-              <td class="py-2 pr-4 text-right tabular-nums font-medium">{percent(b.reliability)}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{b.arrived} з {b.judged}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{Format.speed(b.avg_speed)}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{b.avg_place || "—"}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-
-      <section :if={@lost != []} id="lost" class="space-y-2">
-        <h2 class="text-lg font-semibold">Губляться найчастіше</h2>
-        <table class="w-full text-left">
-          <caption class="sr-only">Птахи, що не долетіли, найчастіше першими</caption>
-          <thead class="border-b border-base-300 text-sm">
-            <tr>
-              <th scope="col" class="py-2 pr-4">Птах</th>
-              <th scope="col" class="py-2 pr-4">Голубʼятня</th>
-              <th scope="col" class="py-2 pr-4 text-right">Не долетів</th>
-              <th scope="col" class="py-2 pr-4 text-right">Частка</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr :for={b <- @lost} id={"lost-#{b.ring}"} class="border-b border-base-200">
-              <td class="py-2 pr-4"><.bird_link bird={b} /></td>
-              <td class="py-2 pr-4">{b.loft_id}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{b.lost} з {b.judged}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{percent(b.lost_share)}</td>
-            </tr>
-          </tbody>
-        </table>
-      </section>
-    </Layouts.app>
-    """
+  defp ranking_row({b, i}) do
+    %{
+      id: b.ring,
+      href: ~p"/ui/birds/#{b.ring}",
+      x: [starts_block(b)],
+      c: %{
+        "rank" => Grid.num(i, to_string(i)),
+        "bird" => bird_cell(b),
+        "loft" => Grid.cell(b.loft_id),
+        "reliability" =>
+          Grid.num(b.reliability, percent(b.reliability),
+            bar: Decimal.to_float(b.reliability),
+            export: percent(b.reliability)
+          ),
+        "arrived" =>
+          Grid.num(b.arrived, "#{b.arrived} з #{b.judged}", export: "#{b.arrived} з #{b.judged}"),
+        "speed" => Grid.num(b.avg_speed, Format.speed(b.avg_speed)),
+        "place" => Grid.num(b.avg_place, b.avg_place && Decimal.to_string(b.avg_place, :normal))
+      }
+    }
   end
 
-  attr :bird, :map, required: true
+  defp lost_row(b) do
+    %{
+      id: b.ring,
+      href: ~p"/ui/birds/#{b.ring}",
+      x: [starts_block(b)],
+      c: %{
+        "bird" => bird_cell(b),
+        "loft" => Grid.cell(b.loft_id),
+        "lost" => Grid.num(b.lost, "#{b.lost} з #{b.judged}", export: "#{b.lost} з #{b.judged}"),
+        "share" =>
+          Grid.num(b.lost_share, percent(b.lost_share),
+            bar: Decimal.to_float(b.lost_share),
+            export: percent(b.lost_share)
+          )
+      }
+    }
+  end
 
-  defp bird_link(assigns) do
+  defp bird_cell(b) do
+    Grid.cell(b.ring,
+      href: ~p"/ui/birds/#{b.ring}",
+      sub: if(length(b.rings) > 1, do: "зараз #{List.last(b.rings)}")
+    )
+  end
+
+  defp starts_block(b) do
+    %{
+      kind: "table",
+      title: "Старти сезону",
+      cols: [
+        %{k: "race", l: "Перегони"},
+        %{k: "place", l: "Місце", a: "r"},
+        %{k: "speed", l: "Швидкість", a: "r"},
+        %{k: "status", l: "Статус"}
+      ],
+      rows:
+        for s <- Enum.reverse(b.starts) do
+          %{
+            c: %{
+              "race" => Grid.cell(s.race_id, href: ~p"/ui/races/#{s.race_id}?#{[ring: s.ring]}"),
+              "place" => Grid.cell(s.place && to_string(s.place)),
+              "speed" => Grid.cell(Format.speed(s.speed)),
+              "status" =>
+                RaceComponents.status_cell(if s.status == :arrived, do: :exact, else: s.status)
+            }
+          }
+        end
+    }
+  end
+
+  defp ranking_columns do
+    [
+      Grid.col(:rank, "#", type: :place, width: 76),
+      Grid.col(:bird, "Птах", type: :ring, width: 210),
+      Grid.col(:loft, "Голубʼятня", width: 130, filter: :select),
+      Grid.col(:reliability, "Надійність", type: :num, width: 160),
+      Grid.col(:arrived, "Долетів", type: :num, width: 120),
+      Grid.col(:speed, "Сер. швидкість", type: :num, width: 170),
+      Grid.col(:place, "Сер. місце", type: :num, width: 130)
+    ]
+  end
+
+  defp lost_columns do
+    [
+      Grid.col(:bird, "Птах", type: :ring, width: 210),
+      Grid.col(:loft, "Голубʼятня", width: 130, filter: :select),
+      Grid.col(:lost, "Не долетів", type: :num, width: 140),
+      Grid.col(:share, "Частка", type: :num, width: 160)
+    ]
+  end
+
+  @impl true
+  def render(assigns) do
+    assigns = assign(assigns, ranking_columns: ranking_columns(), lost_columns: lost_columns())
+
     ~H"""
-    <.link navigate={~p"/ui/birds/#{@bird.ring}"} class="text-primary hover:underline font-mono">
-      {@bird.ring}
-    </.link>
-    <span :if={length(@bird.rings) > 1} class="text-sm opacity-70">
-      (зараз {List.last(@bird.rings)})
-    </span>
+    <Layouts.app flash={@flash} active={:birds}>
+      <Layouts.page_header title="Птахи сезону" updated_at={@updated_at}>
+        <:subtitle><.definitions /></:subtitle>
+      </Layouts.page_header>
+
+      <div :if={@birds == []} id="no-birds" class="empty-state">
+        <strong>Ще немає жодних перегонів із учасниками</strong>
+        Статистика птахів з'явиться після перших перегонів.
+      </div>
+
+      <section :if={@birds != []} id="reliable" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Найнадійніші</h2>
+          <span class="section-count">{length(@ranking)}</span>
+        </div>
+        <div :if={@ranking == []} class="empty-state">
+          Поки що ні в кого немає достатньо стартів.
+        </div>
+        <Grid.grid
+          :if={@ranking != []}
+          id="reliable-grid"
+          label="Рейтинг надійності"
+          file="nadiinist"
+          columns={@ranking_columns}
+          rows={@ranking_rows}
+        />
+      </section>
+
+      <section :if={@lost != []} id="lost" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Губляться найчастіше</h2>
+          <span class="section-count">{length(@lost)}</span>
+        </div>
+        <Grid.grid
+          id="lost-grid"
+          label="Губляться найчастіше"
+          file="hubliatsia"
+          columns={@lost_columns}
+          rows={@lost_rows}
+        />
+      </section>
+    </Layouts.app>
     """
   end
 end

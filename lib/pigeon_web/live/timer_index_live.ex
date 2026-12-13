@@ -5,7 +5,9 @@ defmodule PigeonWeb.TimerIndexLive do
   alias Pigeon.Club.Timers
   alias Pigeon.Ingest.Notify
   alias Pigeon.Scoring.Timeline
-  alias PigeonWeb.{Format, LiveRefresh}
+  alias PigeonWeb.{Format, Grid, LiveRefresh}
+
+  import PigeonWeb.TimerComponents, only: [anomaly_text: 1]
 
   @impl true
   def mount(_params, _session, socket) do
@@ -28,65 +30,82 @@ defmodule PigeonWeb.TimerIndexLive do
         &Map.put(&1, :silent?, Timeline.silent?(&1, now, Timers.silence_s()))
       )
 
-    assign(socket, timers: timers, updated_at: now)
+    assign(socket, timers: timers, rows: Enum.map(timers, &row/1), updated_at: now)
+  end
+
+  defp row(t) do
+    href = ~p"/ui/timers/#{t.timer_id}"
+    n = length(t.anomalies)
+
+    %{
+      id: t.timer_id,
+      href: href,
+      tone: if(t.silent?, do: "bad"),
+      x:
+        if(n > 0,
+          do: [%{kind: "list", title: "Аномалії", items: Enum.map(t.anomalies, &anomaly_text/1)}]
+        ),
+      c: %{
+        "timer" => Grid.cell(t.timer_id, href: href),
+        "events" => Grid.num(length(t.events), Format.integer(length(t.events))),
+        "arrivals" => Grid.num(t.arrivals, Format.integer(t.arrivals)),
+        "cuts" =>
+          if(t.power_cuts > 0,
+            do: Grid.cell("⚡ #{t.power_cuts}", sort: t.power_cuts),
+            else: Grid.cell("—", sort: 0)
+          ),
+        "anomalies" =>
+          if(n > 0,
+            do: Grid.cell("#{n}", badge: :warn, sort: n),
+            else: Grid.cell("—", sort: 0)
+          ),
+        "last" => Grid.time(t.last_received_at),
+        "state" =>
+          if(t.silent?,
+            do: Grid.cell("мовчить", badge: :bad, tip: "Давно нічого не надсилав"),
+            else: Grid.cell("на зв'язку", badge: :ok)
+          )
+      }
+    }
+  end
+
+  defp columns do
+    [
+      Grid.col(:timer, "Таймер", type: :mono, width: 170),
+      Grid.col(:events, "Подій", type: :num, width: 110),
+      Grid.col(:arrivals, "Заходів", type: :num, width: 120),
+      Grid.col(:cuts, "Вимкнень світла", type: :num, width: 160),
+      Grid.col(:anomalies, "Аномалії", type: :badge, width: 130),
+      Grid.col(:last, "Остання подія", type: :time, width: 210),
+      Grid.col(:state, "Стан", type: :badge, width: 150)
+    ]
   end
 
   @impl true
   def render(assigns) do
+    assigns = assign(assigns, :columns, columns())
+
     ~H"""
     <Layouts.app flash={@flash} active={:timers}>
-      <div class="flex items-baseline justify-between gap-4">
-        <h1 class="text-2xl font-semibold">Таймери</h1>
-        <p class="text-sm opacity-70">оновлено о {Format.local_time(@updated_at)}</p>
+      <Layouts.page_header title="Таймери" updated_at={@updated_at}>
+        <:subtitle>
+          Таймери голубʼятень: скільки надіслали, коли вимикали світло і що в їхній історії підозріле.
+        </:subtitle>
+      </Layouts.page_header>
+
+      <div :if={@timers == []} id="no-timers" class="empty-state">
+        <strong>Жоден таймер ще нічого не надіслав</strong>
+        Щойно перший таймер надішле подію, він з'явиться тут.
       </div>
 
-      <p :if={@timers == []} id="no-timers" class="rounded border border-base-300 p-6">
-        Жоден таймер ще нічого не надіслав.
-      </p>
-
-      <div :if={@timers != []} class="overflow-x-auto">
-        <table class="w-full text-left" id="timers">
-          <caption class="sr-only">Таймери голубʼятень</caption>
-          <thead class="border-b border-base-300 text-sm">
-            <tr>
-              <th scope="col" class="py-2 pr-4">Таймер</th>
-              <th scope="col" class="py-2 pr-4 text-right">Подій</th>
-              <th scope="col" class="py-2 pr-4 text-right">Заходів</th>
-              <th scope="col" class="py-2 pr-4 text-right">Вимкнень світла</th>
-              <th scope="col" class="py-2 pr-4 text-right">Аномалій</th>
-              <th scope="col" class="py-2 pr-4">Остання подія</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr
-              :for={t <- @timers}
-              id={"timer-#{t.timer_id}"}
-              class="border-b border-base-200 even:bg-base-200/40 hover:bg-base-200"
-            >
-              <td class="py-2 pr-4">
-                <.link
-                  navigate={~p"/ui/timers/#{t.timer_id}"}
-                  class="text-primary hover:underline font-mono"
-                >
-                  {t.timer_id}
-                </.link>
-              </td>
-              <td class="py-2 pr-4 text-right tabular-nums">{length(t.events)}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{t.arrivals}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">{t.power_cuts}</td>
-              <td class="py-2 pr-4 text-right tabular-nums">
-                <span class={t.anomalies != [] && "rounded bg-warning/20 px-2"}>
-                  {length(t.anomalies)}
-                </span>
-              </td>
-              <td class="py-2 pr-4">
-                <.time at={t.last_received_at} />
-                <span :if={t.silent?} class="ml-2 rounded bg-error/20 px-2 text-sm">мовчить</span>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
+      <Grid.grid
+        :if={@timers != []}
+        id="timers"
+        label="Таймери"
+        file="taimery"
+        columns={@columns}
+        rows={@rows}
+      />
     </Layouts.app>
     """
   end

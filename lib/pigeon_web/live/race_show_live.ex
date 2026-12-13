@@ -1,9 +1,13 @@
 defmodule PigeonWeb.RaceShowLive do
-  @moduledoc "`/ui/races/:race_id` — results of one race, updated live (spec 010)."
+  @moduledoc """
+  `/ui/races/:race_id` — results of one race, updated live (spec 010).
+  Each row expands into where its result comes from (spec 011);
+  `?ring=` opens a row expanded, so the link can be shared.
+  """
   use PigeonWeb, :live_view
 
   alias Pigeon.Ingest.Notify
-  alias PigeonWeb.{Format, LiveRefresh, ResultBreakdown, TimerComponents}
+  alias PigeonWeb.{Format, Grid, LiveRefresh, RaceComponents, ResultBreakdown, TimerComponents}
 
   @impl true
   def mount(%{"race_id" => race_id}, _session, socket) do
@@ -12,9 +16,13 @@ defmodule PigeonWeb.RaceShowLive do
 
     {:ok,
      socket
-     |> assign(race_id: race_id, page_title: race_id, refresh_queued: false, open: MapSet.new())
+     |> assign(race_id: race_id, page_title: race_id, refresh_queued: false)
      |> load()}
   end
+
+  @impl true
+  def handle_params(params, _uri, socket),
+    do: {:noreply, assign(socket, open: List.wrap(params["ring"]))}
 
   @impl true
   def handle_info({:event_ingested, _}, socket), do: {:noreply, LiveRefresh.queue(socket)}
@@ -22,164 +30,254 @@ defmodule PigeonWeb.RaceShowLive do
   def handle_info(:refresh, socket),
     do: {:noreply, socket |> LiveRefresh.done() |> load()}
 
-  @impl true
-  def handle_event("toggle", %{"ring" => ring}, socket) do
-    open = socket.assigns.open
+  defp load(socket) do
+    result = Pigeon.Club.race_results!(socket.assigns.race_id)
 
-    open =
-      if MapSet.member?(open, ring), do: MapSet.delete(open, ring), else: MapSet.put(open, ring)
-
-    {:noreply, assign(socket, open: open)}
+    socket
+    |> assign(result: result, updated_at: DateTime.utc_now())
+    |> assign_rows(result)
   end
 
-  defp load(socket) do
+  defp assign_rows(socket, nil), do: socket
+
+  defp assign_rows(socket, result) do
+    best = with %{speed: s} <- List.first(result.ranked), do: Decimal.to_float(s)
+
     assign(socket,
-      result: Pigeon.Club.race_results!(socket.assigns.race_id),
-      updated_at: DateTime.utc_now()
+      ranked_rows: Enum.map(result.ranked, &ranked_row(&1, result, best)),
+      unranked_rows: Enum.map(result.unranked, &unranked_row(&1, result)),
+      outside_rows: Enum.map(result.not_entered, &outside_row/1)
     )
+  end
+
+  defp ranked_row(r, result, best) do
+    replaced = r.arrival.ring != r.ring
+
+    %{
+      id: r.ring,
+      tone: if(r.arrival.clock_status == :corrected, do: "warn"),
+      x: ResultBreakdown.blocks(r, result.release_at),
+      c: %{
+        "place" => Grid.num(r.place, to_string(r.place)),
+        "ring" =>
+          Grid.cell(r.ring,
+            sub: if(replaced, do: "→ #{r.arrival.ring} (замінено)"),
+            tip: "Звідки цей результат — розгорніть рядок"
+          ),
+        "loft" => Grid.cell(r.loft_id),
+        "distance" =>
+          Grid.num(r.distance_m, Format.distance(r.distance_m),
+            tip: Format.integer(r.distance_m) <> " м",
+            export: Format.distance(r.distance_m)
+          ),
+        "arrival" =>
+          Grid.time(r.arrival.true_time,
+            approx: r.arrival.clock_status == :corrected,
+            same_day: result.release_at
+          ),
+        "flight" =>
+          Grid.num(r.flight_us, Format.hms(r.flight_us),
+            tip: Format.duration(r.flight_us),
+            export: Format.hms(r.flight_us)
+          ),
+        "speed" =>
+          Grid.num(r.speed, Format.speed(r.speed),
+            bar: if(best && best > 0, do: Decimal.to_float(r.speed) / best)
+          ),
+        "status" =>
+          RaceComponents.status_cell(r.arrival.clock_status, tip: corrected_title(r.arrival))
+      }
+    }
+  end
+
+  defp unranked_row(u, result) do
+    %{
+      id: u.ring,
+      tone: if(u.reason == :unverified_clock, do: "bad"),
+      x: ResultBreakdown.blocks(u, result.release_at),
+      c: %{
+        "ring" => Grid.cell(u.ring),
+        "loft" => Grid.cell(u.loft_id),
+        "status" => RaceComponents.status_cell(u.reason),
+        "reason" =>
+          Grid.cell(RaceComponents.reason_text(u.reason),
+            tip: RaceComponents.reason_text(u.reason)
+          )
+      }
+    }
+  end
+
+  defp outside_row(a) do
+    %{
+      id: "#{a.timer_id}-#{a.seq}",
+      c: %{
+        "ring" => Grid.cell(a.ring),
+        "timer" => Grid.cell(a.timer_id, href: ~p"/ui/timers/#{a.timer_id}"),
+        "seq" => Grid.num(a.seq, to_string(a.seq)),
+        "time" => Grid.time(a.true_time, approx: a.clock_status == :corrected),
+        "reason" =>
+          if(a.reason == :not_entered,
+            do: RaceComponents.status_cell(:not_entered),
+            else: Grid.cell(entry_error(a.reason), badge: :bad)
+          )
+      }
+    }
+  end
+
+  defp ranked_columns do
+    [
+      Grid.col(:place, "Місце", type: :place, width: 92),
+      Grid.col(:ring, "Кільце", type: :ring, width: 170),
+      Grid.col(:loft, "Голубʼятня", width: 124, filter: :select),
+      Grid.col(:distance, "Відстань", type: :num, width: 116),
+      Grid.col(:arrival, "Захід", type: :time, width: 124),
+      Grid.col(:flight, "Політ", type: :num, width: 104, tip: "Від випуску до заходу"),
+      Grid.col(:speed, "Швидкість", type: :num, width: 160),
+      Grid.col(:status, "Статус", type: :badge, width: 150)
+    ]
+  end
+
+  defp unranked_columns do
+    [
+      Grid.col(:ring, "Кільце", type: :ring, width: 200),
+      Grid.col(:loft, "Голубʼятня", width: 130, filter: :select),
+      Grid.col(:status, "Статус", type: :badge, width: 180),
+      Grid.col(:reason, "Причина", width: 560)
+    ]
+  end
+
+  defp outside_columns do
+    [
+      Grid.col(:ring, "Кільце", type: :ring, width: 180),
+      Grid.col(:timer, "Таймер", type: :mono, width: 150),
+      Grid.col(:seq, "seq", type: :num, width: 90),
+      Grid.col(:time, "Час", type: :time, width: 200),
+      Grid.col(:reason, "Чому не зараховано", type: :badge, width: 420)
+    ]
   end
 
   @impl true
   def render(%{result: nil} = assigns) do
     ~H"""
-    <Layouts.app flash={@flash}>
-      <nav class="text-sm opacity-70">
-        <.link navigate={~p"/ui/races"} class="hover:underline">Перегони</.link> › {@race_id}
-      </nav>
-      <h1 class="text-2xl font-semibold">Перегони не знайдено</h1>
-      <p id="not-found">
-        Клуб ще не оголошував перегони <span class="font-mono">{@race_id}</span>.
-        Якщо таймери вже надсилають заходи, результати з'являться, щойно прийде подія <code>race</code>.
-      </p>
+    <Layouts.app flash={@flash} active={:races}>
+      <Layouts.page_header title={@race_id} crumbs={[{"Перегони", ~p"/ui/races"}]} />
+      <div id="not-found" class="empty-state">
+        <strong>Перегони не знайдено</strong>
+        <span>
+          Клуб ще не оголошував перегони <span class="mono">{@race_id}</span>.
+          Якщо таймери вже надсилають заходи, результати з'являться, щойно прийде подія <code>race</code>.
+        </span>
+      </div>
     </Layouts.app>
     """
   end
 
   def render(assigns) do
+    assigns =
+      assign(assigns,
+        ranked_columns: ranked_columns(),
+        unranked_columns: unranked_columns(),
+        outside_columns: outside_columns()
+      )
+
     ~H"""
-    <Layouts.app flash={@flash}>
-      <nav class="text-sm opacity-70">
-        <.link navigate={~p"/ui/races"} class="hover:underline">Перегони</.link> › {@race_id}
-      </nav>
+    <Layouts.app flash={@flash} active={:races}>
+      <Layouts.page_header
+        title={@race_id}
+        crumbs={[{"Перегони", ~p"/ui/races"}]}
+        updated_at={@updated_at}
+      />
 
-      <div class="flex flex-wrap items-baseline justify-between gap-4">
-        <h1 class="text-2xl font-semibold">
-          Перегони <span class="font-mono">{@race_id}</span>
-        </h1>
-        <p class="text-sm opacity-70">
-          Випуск <.time at={@result.release_at} /> · оновлено о {Format.local_time(@updated_at)}
-        </p>
+      <dl class="kpis" id="race-stats">
+        <div class="kpi">
+          <dt class="kpi-label">Випуск</dt>
+          <dd class="kpi-value">
+            <RaceComponents.time at={@result.release_at} />
+          </dd>
+        </div>
+        <div class="kpi">
+          <dt class="kpi-label">Долетіло</dt>
+          <dd class="kpi-value">
+            {length(@result.ranked)}<small>з {length(@result.ranked) + length(@result.unranked)}</small>
+          </dd>
+        </div>
+        <div :if={@result.ranked != []} class="kpi">
+          <dt class="kpi-label">Найшвидший</dt>
+          <dd class="kpi-value">{Format.speed(hd(@result.ranked).speed)}</dd>
+        </div>
+        <div :if={@result.anomalies != []} class="kpi">
+          <dt class="kpi-label">Аномалії</dt>
+          <dd class="kpi-value">{length(@result.anomalies)}</dd>
+        </div>
+      </dl>
+
+      <div :if={@result.ranked == []} id="nobody-yet" class="empty-state">
+        <strong>Ще ніхто не долетів</strong>
+        Результати з'являться тут, щойно таймери надішлють перші заходи після випуску.
       </div>
 
-      <p :if={@result.ranked == []} id="nobody-yet" class="rounded border border-base-300 p-6">
-        Ще ніхто не долетів.
-      </p>
-
-      <div :if={@result.ranked != []} class="overflow-x-auto">
-        <table class="w-full text-left" id="results">
-          <caption class="sr-only">Результати: від найшвидшого до найповільнішого</caption>
-          <thead class="border-b border-base-300 text-sm">
-            <tr>
-              <th scope="col" class="py-2 pr-4 text-right">Місце</th>
-              <th scope="col" class="py-2 pr-4">Кільце</th>
-              <th scope="col" class="py-2 pr-4">Голубʼятня</th>
-              <th scope="col" class="py-2 pr-4 text-right">Відстань</th>
-              <th scope="col" class="py-2 pr-4">Захід</th>
-              <th scope="col" class="py-2 pr-4 text-right">Час польоту</th>
-              <th scope="col" class="py-2 pr-4 text-right">Швидкість</th>
-              <th scope="col" class="py-2 pr-4">Статус</th>
-            </tr>
-          </thead>
-          <tbody :for={r <- @result.ranked}>
-            <tr
-              id={"ring-#{r.ring}"}
-              class="border-b border-base-200 even:bg-base-200/40 hover:bg-base-200"
-            >
-              <td class="py-2 pr-4 text-right tabular-nums">{r.place}</td>
-              <td class="py-2 pr-4 font-mono">
-                <.toggle ring={r.ring} open={MapSet.member?(@open, r.ring)} />
-                <span :if={r.arrival.ring != r.ring} class="text-sm opacity-80">
-                  → {r.arrival.ring} (замінено)
-                </span>
-              </td>
-              <td class="py-2 pr-4">{r.loft_id}</td>
-              <td class="py-2 pr-4 text-right tabular-nums" title={"#{r.distance_m} м"}>
-                {Format.distance(r.distance_m)}
-              </td>
-              <td class="py-2 pr-4">
-                <.time at={r.arrival.true_time} approx={r.arrival.clock_status == :corrected} />
-              </td>
-              <td class="py-2 pr-4 text-right tabular-nums">{Format.duration(r.flight_us)}</td>
-              <td class="py-2 pr-4 text-right tabular-nums font-medium">{Format.speed(r.speed)}</td>
-              <td class="py-2 pr-4">
-                <.status status={r.arrival.clock_status} title={corrected_title(r.arrival)} />
-              </td>
-            </tr>
-            <tr :if={MapSet.member?(@open, r.ring)} class="bg-base-200/30">
-              <td colspan="8" class="px-4">
-                <ResultBreakdown.breakdown bird={r} release_at={@result.release_at} />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <section :if={@result.unranked != []} id="unranked">
-        <h2 class="text-lg font-semibold">Не класифіковано</h2>
-        <table class="w-full text-left">
-          <caption class="sr-only">Учасники без результату і причина</caption>
-          <thead class="border-b border-base-300 text-sm">
-            <tr>
-              <th scope="col" class="py-2 pr-4">Кільце</th>
-              <th scope="col" class="py-2 pr-4">Голубʼятня</th>
-              <th scope="col" class="py-2 pr-4">Статус</th>
-              <th scope="col" class="py-2 pr-4">Причина</th>
-            </tr>
-          </thead>
-          <tbody :for={u <- @result.unranked}>
-            <tr id={"ring-#{u.ring}"} class="border-b border-base-200">
-              <td class="py-2 pr-4 font-mono">
-                <.toggle ring={u.ring} open={MapSet.member?(@open, u.ring)} />
-              </td>
-              <td class="py-2 pr-4">{u.loft_id}</td>
-              <td class="py-2 pr-4"><.status status={u.reason} /></td>
-              <td class="py-2 pr-4 text-sm">{reason_text(u.reason)}</td>
-            </tr>
-            <tr :if={MapSet.member?(@open, u.ring)} class="bg-base-200/30">
-              <td colspan="4" class="px-4">
-                <ResultBreakdown.breakdown bird={u} release_at={@result.release_at} />
-              </td>
-            </tr>
-          </tbody>
-        </table>
+      <section :if={@result.ranked != []} class="section">
+        <div class="section-head">
+          <h2 class="section-title">Результати</h2>
+          <span class="section-count">від найшвидшого; ▸ — звідки взялася швидкість</span>
+        </div>
+        <Grid.grid
+          id="results"
+          label={"Результати #{@race_id}"}
+          file={"rezultaty-#{@race_id}"}
+          columns={@ranked_columns}
+          rows={@ranked_rows}
+          open={@open}
+        />
       </section>
 
-      <section :if={@result.not_entered != []} id="not-entered">
-        <h2 class="text-lg font-semibold">Заходи поза заявкою</h2>
-        <p class="text-sm opacity-70">
+      <section :if={@result.unranked != []} id="unranked" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Не класифіковано</h2>
+          <span class="section-count">{length(@result.unranked)}</span>
+        </div>
+        <Grid.grid
+          id="unranked-grid"
+          label={"Не класифіковано #{@race_id}"}
+          file={"ne-klasyfikovano-#{@race_id}"}
+          columns={@unranked_columns}
+          rows={@unranked_rows}
+          open={@open}
+        />
+      </section>
+
+      <section :if={@result.not_entered != []} id="not-entered" class="section">
+        <div class="section-head">
+          <h2 class="section-title">Заходи поза заявкою</h2>
+          <span class="section-count">{length(@result.not_entered)}</span>
+        </div>
+        <p class="hint">
           Таймери зафіксували ці кільця, але їх немає в заявці і їх не вдалося звести до заявки через заміну кільця.
         </p>
-        <ul class="mt-2 space-y-1 text-sm">
-          <li :for={a <- @result.not_entered}>
-            <span class="font-mono">{a.ring}</span>
-            · таймер <span class="font-mono">{a.timer_id}</span>
-            #{a.seq} · <.time at={a.true_time} approx={a.clock_status == :corrected} />
-            <.status status={:not_entered} />
-            <span :if={a.reason != :not_entered} class="opacity-80">{entry_error(a.reason)}</span>
-          </li>
-        </ul>
+        <Grid.grid
+          id="not-entered-grid"
+          label={"Поза заявкою #{@race_id}"}
+          columns={@outside_columns}
+          rows={@outside_rows}
+        />
       </section>
 
-      <section :if={@result.anomalies != []} id="anomalies" class="rounded bg-warning/20 p-3">
-        <h2 class="font-semibold">Аномалії</h2>
-        <p class="text-sm opacity-80">
+      <section :if={@result.anomalies != []} id="anomalies" class="callout" data-tone="warn">
+        <p class="callout-title">
+          Аномалії <span class="count">{length(@result.anomalies)}</span>
+        </p>
+        <p class="hint">
           Те, що могло вплинути на результат і варто перевірити. Розрахунок за протоколом це вже врахував.
         </p>
-        <ul class="mt-1 list-disc pl-5 text-sm">
-          <li :for={a <- @result.anomalies}>
-            <.race_anomaly anomaly={a} />
-          </li>
+        <ul>
+          <li :for={a <- Enum.take(@result.anomalies, 5)}><.race_anomaly anomaly={a} /></li>
         </ul>
+        <details :if={length(@result.anomalies) > 5}>
+          <summary>Ще {length(@result.anomalies) - 5}</summary>
+          <ul>
+            <li :for={a <- Enum.drop(@result.anomalies, 5)}><.race_anomaly anomaly={a} /></li>
+          </ul>
+        </details>
       </section>
     </Layouts.app>
     """
@@ -191,12 +289,7 @@ defmodule PigeonWeb.RaceShowLive do
     assigns = assign(assigns, timer_id: id, text: TimerComponents.anomaly_text(a))
 
     ~H"""
-    Таймер <.link
-      navigate={~p"/ui/timers/#{@timer_id}"}
-      class="text-primary hover:underline font-mono"
-    >
-      {@timer_id}
-    </.link>: {@text}
+    Таймер <.link navigate={~p"/ui/timers/#{@timer_id}"} class="mono">{@timer_id}</.link>: {@text}
     """
   end
 
@@ -220,30 +313,11 @@ defmodule PigeonWeb.RaceShowLive do
     do:
       "заміни утворюють коло (#{Enum.join(rings, " → ")}). Заходи з цими кільцями не зараховано."
 
-  defp entry_error(:ambiguous), do: "— кільце вказане як заміна для кількох птахів"
-  defp entry_error(:cycle), do: "— заміни кілець утворюють коло"
+  defp entry_error(:ambiguous), do: "кільце вказане як заміна для кількох птахів"
+  defp entry_error(:cycle), do: "заміни кілець утворюють коло"
 
   defp entry_error(:ring_conflict),
-    do: "— кільце заявлене за одним птахом і водночас є заміною іншого"
-
-  attr :ring, :string, required: true
-  attr :open, :boolean, required: true
-
-  defp toggle(assigns) do
-    ~H"""
-    <button
-      type="button"
-      phx-click="toggle"
-      phx-value-ring={@ring}
-      aria-expanded={to_string(@open)}
-      aria-controls={"breakdown-#{@ring}"}
-      title="Звідки цей результат"
-      class="text-primary hover:underline"
-    >
-      <span aria-hidden="true">{if @open, do: "▾", else: "▸"}</span> {@ring}
-    </button>
-    """
-  end
+    do: "кільце заявлене за одним птахом і водночас є заміною іншого"
 
   defp corrected_title(%{clock_status: :corrected, offset_us: offset}),
     do:

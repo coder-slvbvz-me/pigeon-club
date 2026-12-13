@@ -74,6 +74,26 @@ defmodule PigeonWeb.Format do
       else: "#{m} хв #{pad.(sec)} с"
   end
 
+  @doc "`4:12:39` — a duration for table columns; `duration/1` spells it out."
+  def hms(nil), do: "—"
+
+  def hms(microseconds) when is_integer(microseconds) do
+    s = div(microseconds, 1_000_000)
+    pad = &String.pad_leading(Integer.to_string(&1), 2, "0")
+    "#{div(s, 3600)}:#{pad.(div(rem(s, 3600), 60))}:#{pad.(rem(s, 60))}"
+  end
+
+  @doc ~S"""
+  Ukrainian plural: `plural(3, "подія", "події", "подій")` → `"події"`.
+  """
+  def plural(n, one, few, many) do
+    case {rem(n, 10), rem(n, 100)} do
+      {1, r} when r != 11 -> one
+      {d, r} when d in 2..4 and r not in 12..14 -> few
+      _ -> many
+    end
+  end
+
   @doc "`01.06.2026 10:12:30` in club time."
   def local(nil), do: "—"
 

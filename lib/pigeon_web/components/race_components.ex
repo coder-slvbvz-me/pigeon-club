@@ -2,14 +2,15 @@ defmodule PigeonWeb.RaceComponents do
   @moduledoc "Status labels and small pieces shared by race pages (DESIGN §4)."
   use Phoenix.Component
 
+  # label, tone (grid badge / `.status` colour); colour only repeats the text
   @statuses %{
-    exact: {"долетів", "bg-base-200"},
-    corrected: {"≈ виправлено", "bg-warning/20"},
-    no_arrival: {"немає", "bg-base-200 opacity-70"},
-    unverified_clock: {"не підтверджено", "bg-error/20"},
-    no_distance: {"немає відстані", "bg-error/20"},
-    not_entered: {"поза заявкою", "bg-base-200 italic opacity-70"},
-    in_flight: {"ще в польоті", "bg-info/20"}
+    exact: {"долетів", "ok"},
+    corrected: {"≈ виправлено", "warn"},
+    no_arrival: {"немає", "mute"},
+    unverified_clock: {"не підтверджено", "bad"},
+    no_distance: {"немає відстані", "bad"},
+    not_entered: {"поза заявкою", "mute"},
+    in_flight: {"ще в польоті", "info"}
   }
 
   @reasons %{
@@ -21,21 +22,23 @@ defmodule PigeonWeb.RaceComponents do
 
   def reason_text(reason), do: Map.fetch!(@reasons, reason)
 
+  def status_label(status), do: @statuses |> Map.fetch!(status) |> elem(0)
+  def status_tone(status), do: @statuses |> Map.fetch!(status) |> elem(1)
+
+  @doc "A status as a grid cell: a badge with the label."
+  def status_cell(status, opts \\ []),
+    do: PigeonWeb.Grid.cell(status_label(status), [badge: status_tone(status)] ++ opts)
+
   @doc "A status is always shown as text; colour only repeats it."
   attr :status, :atom, required: true
   attr :title, :string, default: nil
 
   def status(assigns) do
-    {label, class} = Map.fetch!(@statuses, assigns.status)
-    assigns = assign(assigns, label: label, class: class)
+    {label, tone} = Map.fetch!(@statuses, assigns.status)
+    assigns = assign(assigns, label: label, tone: tone)
 
     ~H"""
-    <span
-      class={["inline-block rounded px-2 py-0.5 text-sm whitespace-nowrap", @class]}
-      title={@title}
-    >
-      {@label}
-    </span>
+    <span class="pill" data-tone={@tone} title={@title}>{@label}</span>
     """
   end
 

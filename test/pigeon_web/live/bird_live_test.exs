@@ -2,6 +2,7 @@ defmodule PigeonWeb.BirdLiveTest do
   use PigeonWeb.ConnCase, async: false
 
   import Phoenix.LiveViewTest
+  import PigeonWeb.GridHelpers
 
   defp ingest!(event), do: {:ok, _} = Pigeon.Ingest.ingest(event)
 
@@ -47,26 +48,28 @@ defmodule PigeonWeb.BirdLiveTest do
     {:ok, view, _} = live(conn, ~p"/ui/birds/UA-901")
 
     assert view |> element("#rings") |> render() =~ "UA-1 → UA-901"
-    assert has_element?(view, "#start-R1")
-    assert has_element?(view, "#start-R2")
-    assert has_element?(view, "#start-R3")
+    assert grid_ids(view, "starts") == ["R3", "R2", "R1"]
     assert view |> element("#metrics") |> render() =~ "100 %"
-    assert view |> element("#start-R2") |> render() =~ "1 000,00 м/хв"
+    r2 = grid_row(view, "starts", "R2")
+    assert cell(r2, "speed") == "1 000,00 м/хв"
+    assert r2["href"] == "/ui/races/R2?ring=UA-901"
   end
 
   test "the old ring opens the same history", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/birds/UA-1")
-    assert has_element?(view, "#start-R3")
+    assert "R3" in grid_ids(view, "starts")
   end
 
   test "reliability ranking and lost birds", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/birds")
 
-    assert view |> element("#reliable-UA-1") |> render() =~ "100 %"
-    assert view |> element("#reliable-UA-1") |> render() =~ "зараз UA-901"
-    assert view |> element("#reliable-UA-2") |> render() =~ "67 %"
-    assert view |> element("#lost-UA-2") |> render() =~ "1 з 3"
-    refute has_element?(view, "#lost-UA-1")
+    ua1 = grid_row(view, "reliable-grid", "UA-1")
+    assert cell(ua1, "reliability") == "100 %"
+    assert ua1["c"]["bird"]["sub"] == "зараз UA-901"
+    assert nested_text(ua1) =~ "R2"
+    assert cell(grid_row(view, "reliable-grid", "UA-2"), "reliability") == "67 %"
+    assert cell(grid_row(view, "lost-grid", "UA-2"), "lost") == "1 з 3"
+    refute grid_row(view, "lost-grid", "UA-1")
     assert has_element?(view, "#definitions")
   end
 
