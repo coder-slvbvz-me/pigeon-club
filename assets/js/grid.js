@@ -47,6 +47,11 @@ const ICON = {
   grip: "M7 5h2v2H7V5Zm4 0h2v2h-2V5ZM7 9h2v2H7V9Zm4 0h2v2h-2V9Zm-4 4h2v2H7v-2Zm4 0h2v2h-2v-2Z",
   eye: "M10 5c4 0 7 5 7 5s-3 5-7 5-7-5-7-5 3-5 7-5Zm0 2.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5Z",
   expand: "M4 7h12v1.6H4V7Zm0 4.4h12V13H4v-1.6ZM9.2 2.5h1.6v15H9.2v-15Z",
+  plus: "M9.2 4h1.6v5.2H16v1.6h-5.2V16H9.2v-5.2H4V9.2h5.2V4Z",
+  back: "M12.8 4.6 7.4 10l5.4 5.4-1.1 1.1L5.2 10l6.5-6.5 1.1 1.1Z",
+  list: "M3 5h2v2H3V5Zm4 .2h10v1.6H7V5.2ZM3 9h2v2H3V9Zm4 .2h10v1.6H7V9.2ZM3 13h2v2H3v-2Zm4 .2h10v1.6H7v-1.6Z",
+  range: "M3 14h14v1.6H3V14Zm1-3h2v2H4v-2Zm3-4h2v6H7V7Zm3 2h2v4h-2V9Zm3-5h2v9h-2V4Z",
+  check: "M8.2 13.6 4.6 10l-1.1 1.1 4.7 4.7 8.6-8.6-1.1-1.1-7.5 7.5Z",
 }
 
 const json = (el, attr, fallback) => {
@@ -55,6 +60,15 @@ const json = (el, attr, fallback) => {
 const textOf = (cell) => (cell ? `${cell.v ?? ""} ${cell.sub ?? ""}` : "")
 const keyOf = (cell) => (cell == null ? null : cell.s ?? (cell.v === "—" ? null : cell.v))
 const isNum = (v) => typeof v === "number" && Number.isFinite(v)
+const valueOf = (cell) => cell?.v ?? "—"
+const filterOn = (f) => !!f && ((f.values && f.values.length) || f.text || f.min != null || f.max != null)
+const passes = (cell, f) => {
+  if (f.values && f.values.length) return f.values.includes(valueOf(cell))
+  if (f.text) return textOf(cell).toLocaleLowerCase("uk").includes(f.text.toLocaleLowerCase("uk"))
+  const n = keyOf(cell)
+  if (!isNum(n)) return false
+  return (f.min == null || n >= f.min) && (f.max == null || n <= f.max)
+}
 
 // One floating host for the bulk bars of all grids on the page.
 const bulkHost = () => {
@@ -80,6 +94,8 @@ export const DataGrid = {
     this.rowEls = new Map()
     this.nestEls = new Map()
     this.read(true)
+    this.more = this.el.dataset.more === "true"
+    this.totalAttr = this.el.dataset.total
     this.state = this.loadState()
     this.expanded = new Set(json(this.el, "data-open", []))
     this.build()
@@ -94,6 +110,7 @@ export const DataGrid = {
         byId.set(r.id, r)
       }
       for (const r of append || []) if (!byId.has(r.id)) byId.set(r.id, r)
+      if (append) this.loading = false
       this.rows = [...byId.values()]
       this.refresh()
       this.scheduleFreshCleanup()
@@ -101,6 +118,9 @@ export const DataGrid = {
   },
 
   updated() {
+    const more = this.el.dataset.more === "true"
+    if (more !== this.more) { this.more = more; this.loading = false; this.paintLoader() }
+    if (this.el.dataset.total !== this.totalAttr) { this.totalAttr = this.el.dataset.total; this.paintChrome?.() }
     const raw = this.el.getAttribute("data-rows") + this.el.getAttribute("data-columns")
     if (raw === this.raw) return // other assigns changed; pushed rows stay
     const before = new Map(this.rows.map((r) => [r.id, JSON.stringify(r)]))
@@ -211,10 +231,11 @@ export const DataGrid = {
   visibleCols() { return this.state.order.filter((k) => !this.state.hidden[k]).map((k) => this.col(k)) },
 
   // ---------- filter + sort ----------
-  compute() {
+  // Rows after search, "only selected" and every filter except `skip`
+  // (the filter being edited counts its values against the others).
+  filtered(skip) {
     const cols = this.visibleCols()
     const q = this.query.trim().toLocaleLowerCase("uk")
-    const active = Object.entries(this.filters).filter(([, f]) => f && (f.text || f.value != null || f.min != null || f.max != null))
     let rows = this.rows
     if (this.onlySelected) rows = rows.filter((r) => this.selected.has(r.id))
     if (q) {
@@ -224,16 +245,16 @@ export const DataGrid = {
         return terms.every((t) => hay.includes(t))
       })
     }
-    for (const [k, f] of active) {
-      rows = rows.filter((r) => {
-        const cell = r.c?.[k]
-        if (f.text) return textOf(cell).toLocaleLowerCase("uk").includes(f.text.toLocaleLowerCase("uk"))
-        if (f.value != null) return (cell?.v ?? "—") === f.value
-        const n = keyOf(cell)
-        if (!isNum(n)) return false
-        return (f.min == null || n >= f.min) && (f.max == null || n <= f.max)
-      })
+    for (const [k, f] of Object.entries(this.filters)) {
+      if (k === skip || !filterOn(f)) continue
+      rows = rows.filter((r) => passes(r.c?.[k], f))
     }
+    return rows
+  },
+
+  compute() {
+    let rows = this.filtered(null)
+    const active = Object.values(this.filters).filter(filterOn)
     const sort = this.state.sort
     if (sort.length) {
       rows = rows.map((r, i) => [r, i]).sort(([a, ia], [b, ib]) => {
@@ -286,8 +307,9 @@ export const DataGrid = {
       oninput: (e) => { this.query = e.target.value; this.refresh(true) },
       onkeydown: (e) => { if (e.key === "Escape") { e.target.value = ""; this.query = ""; this.refresh(true) } },
     })
-    this.filterBtn = h("button", {type: "button", class: "dg-btn", "aria-pressed": "false", onclick: () => this.toggleFilters()},
-      svg(ICON.filter), h("span", {text: "Фільтри"}), h("span", {class: "dg-badge", hidden: true}))
+    this.filterBtn = h("button", {type: "button", class: "dg-btn", "aria-haspopup": "dialog", "aria-expanded": "false",
+      onclick: (e) => { e.stopPropagation(); this.pop?.anchor === this.filterBtn ? this.closePop() : this.openFilterPicker(this.filterBtn) }},
+      svg(ICON.filter), h("span", {text: "Фільтр"}), h("span", {class: "dg-badge", hidden: true}))
     this.colsBtn = h("button", {type: "button", class: "dg-btn", "aria-haspopup": "true", "aria-expanded": "false", onclick: (e) => this.toggleColumnMenu(e)},
       svg(ICON.cols), h("span", {text: "Колонки"}))
     this.expandBtn = this.nested
@@ -302,11 +324,11 @@ export const DataGrid = {
 
     // table
     this.head = h("div", {class: "dg-head", role: "row"})
-    this.filterRow = h("div", {class: "dg-filter-row", role: "row", hidden: true})
     this.body = h("div", {class: "dg-body", role: "rowgroup"})
     this.inner = h("div", {class: "dg-inner", role: "grid", "aria-label": this.label, "aria-multiselectable": "true"},
-      h("div", {class: "dg-sticky", role: "rowgroup"}, this.head, this.filterRow), this.body)
-    this.scroller = h("div", {class: "dg-scroll", tabindex: "-1"}, this.inner)
+      h("div", {class: "dg-sticky", role: "rowgroup"}, this.head), this.body)
+    this.loader = h("div", {class: "dg-loader", role: "status", hidden: true}, h("span", {class: "dg-spinner", "aria-hidden": "true"}), h("span", {class: "dg-loader-text", text: "Завантажую старіші…"}))
+    this.scroller = h("div", {class: "dg-scroll", tabindex: "-1"}, this.inner, this.loader)
     this.indicator = h("div", {class: "dg-drop", hidden: true})
     this.scroller.append(this.indicator)
     this.emptyEl = h("div", {class: "dg-empty", hidden: true})
@@ -363,65 +385,256 @@ export const DataGrid = {
         tabindex: "0",
         "data-k": c.k,
         "aria-sort": dir ? (dir === "asc" ? "ascending" : "descending") : "none",
-        title: c.tip ? `${c.tip}\nКлік — сортувати, Shift+клік — додати до сортування, перетягніть — змінити порядок` : "Клік — сортувати, Shift+клік — додати до сортування, перетягніть — змінити порядок",
+        title: c.tip ? `${c.tip}\nКлік — сортувати, Shift+клік — додати до сортування, перетягніть — змінити порядок, F — фільтр` : "Клік — сортувати, Shift+клік — додати до сортування, перетягніть — змінити порядок, F — фільтр",
       },
       svg(ICON.grip, "dg-ico dg-grip"),
       h("span", {class: "dg-hlabel", text: c.l}),
       arrow,
+      h("button", {type: "button", class: "dg-hfilter", tabindex: "-1", title: `Фільтр: ${c.l}`, "aria-label": `Фільтр: ${c.l}`,
+        onclick: (e) => { e.stopPropagation(); this.openFilterEditor(c.k, e.currentTarget.closest(".dg-hcell")) }}, svg(ICON.filter, "dg-ico")),
       h("span", {class: "dg-resize", role: "separator", tabindex: "0", "aria-orientation": "vertical", "aria-label": `Ширина колонки ${c.l}`, "data-k": c.k}))
       cell.addEventListener("pointerdown", (e) => this.onHeadDown(e, c.k))
       cell.addEventListener("keydown", (e) => this.onHeadKey(e, c.k))
       this.head.append(cell)
     }
     this.head.append(h("div", {class: "dg-hcell dg-fill", role: "presentation"}))
-    this.buildFilterRow()
     this.rowEls.forEach((el) => el.remove())
     this.nestEls.forEach((el) => el.remove())
     this.rowEls.clear()
     this.nestEls.clear()
   },
 
-  buildFilterRow() {
-    this.filterRow.replaceChildren(h("div", {class: "dg-fcell"}))
-    if (this.nested) this.filterRow.append(h("div", {class: "dg-fcell"}))
-    for (const c of this.visibleCols()) {
-      const f = this.filters[c.k] || {}
-      let ctl
-      if (c.f === "select") {
-        const values = [...new Set(this.rows.map((r) => r.c?.[c.k]?.v ?? "—"))].sort(collator.compare).slice(0, 80)
-        ctl = h("select", {class: "dg-finput", "aria-label": `Фільтр: ${c.l}`,
-          onchange: (e) => { this.setFilter(c.k, e.target.value === "" ? null : {value: e.target.value}) }},
-          h("option", {value: "", text: "усі"}), values.map((v) => h("option", {value: v, text: v, selected: f.value === v})))
-      } else if (c.f === "range") {
-        const num = (ph, key) => h("input", {type: "number", inputmode: "decimal", class: "dg-finput", placeholder: ph, value: f[key] ?? "",
-          "aria-label": `${c.l}: ${ph}`, oninput: (e) => {
-            const cur = {...(this.filters[c.k] || {})}
-            const v = e.target.value === "" ? null : Number(e.target.value)
-            cur[key] = Number.isFinite(v) ? v : null
-            this.setFilter(c.k, cur.min == null && cur.max == null ? null : cur)
-          }})
-        ctl = h("div", {class: "dg-range"}, num("від", "min"), num("до", "max"))
-      } else {
-        ctl = h("input", {type: "text", class: "dg-finput", placeholder: "містить…", value: f.text || "", "aria-label": `Фільтр: ${c.l}`,
-          oninput: (e) => this.setFilter(c.k, e.target.value ? {text: e.target.value} : null)})
-      }
-      this.filterRow.append(h("div", {class: "dg-fcell"}, ctl))
-    }
-    this.filterRow.append(h("div", {class: "dg-fcell"}))
+  // ---------- lazy loading ----------
+  // Near the end of the list the grid asks the server for the next page;
+  // the rows arrive by push_event `{append}`.
+  maybeLoadMore() {
+    if (!this.el.dataset.lazy || !this.more || this.loading) return
+    const s = this.scroller
+    // search and filters must see every row, so a narrowed view keeps loading
+    const narrowed = !!this.query.trim() || this.activeFilters > 0
+    if (!narrowed && s.scrollTop + s.clientHeight < s.scrollHeight - 800) return
+    this.loading = true
+    this.paintLoader()
+    this.pushEvent(this.el.dataset.lazy, {})
   },
 
+  paintLoader() {
+    if (!this.loader) return
+    this.loader.hidden = !(this.loading && this.more)
+    const loaded = this.rows.length, total = Number(this.el.dataset.total) || 0
+    this.loader.querySelector(".dg-loader-text").textContent = total > loaded
+      ? `Завантажую старіші… ${loaded.toLocaleString("uk")} з ${total.toLocaleString("uk")}`
+      : "Завантажую старіші…"
+  },
+
+  // ---------- filters ----------
+  // A filter is {values: [..]} (any of), {text} (contains) or {min, max} (sort keys).
   setFilter(k, f) {
-    if (f) this.filters[k] = f
+    if (filterOn(f)) this.filters[k] = f
     else delete this.filters[k]
     this.refresh(true)
   },
 
-  toggleFilters() {
-    this.filtersOpen = !this.filtersOpen
-    this.filterRow.hidden = !this.filtersOpen
-    this.filterBtn.setAttribute("aria-pressed", String(this.filtersOpen))
-    if (this.filtersOpen) this.filterRow.querySelector("input, select")?.focus()
-    this.paint()
+  filterKind(c) { return c.f === "range" ? "range" : "values" },
+
+  openPop(anchor, label) {
+    this.closePop()
+    this.closeMenu?.()
+    const el = h("div", {class: "dg-pop", role: "dialog", "aria-label": label})
+    el.addEventListener("pointerdown", (e) => e.stopPropagation())
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape") { e.stopPropagation(); const a = this.pop?.anchor; this.closePop(); a?.focus?.() } })
+    this.ui.append(el)
+    this.pop = {el, anchor}
+    anchor.setAttribute?.("aria-expanded", "true")
+    this.onPopOutside = (e) => { if (!el.contains(e.target) && !anchor.contains(e.target)) this.closePop() }
+    document.addEventListener("pointerdown", this.onPopOutside)
+    return el
+  },
+
+  placePop() {
+    if (!this.pop) return
+    const {el, anchor} = this.pop
+    const box = this.el.getBoundingClientRect(), a = anchor.getBoundingClientRect()
+    const w = el.offsetWidth
+    el.style.left = `${Math.max(8, Math.min(a.left - box.left, box.width - w - 8))}px`
+    el.style.top = `${a.bottom - box.top + 6}px`
+  },
+
+  closePop() {
+    if (!this.pop) return
+    this.pop.anchor.setAttribute?.("aria-expanded", "false")
+    this.pop.el.remove()
+    this.pop = null
+    document.removeEventListener("pointerdown", this.onPopOutside)
+  },
+
+  // Step 1: which column.
+  openFilterPicker(anchor) {
+    const pop = this.openPop(anchor, "Фільтр")
+    const cols = this.visibleCols()
+    const find = h("input", {type: "search", class: "dg-pop-search", placeholder: "Фільтр за колонкою…", "aria-label": "Знайти колонку"})
+    const list = h("div", {class: "dg-pop-list", role: "listbox"})
+    const fill = () => {
+      const q = find.value.trim().toLocaleLowerCase("uk")
+      list.replaceChildren(...cols.filter((c) => c.l.toLocaleLowerCase("uk").includes(q)).map((c) =>
+        h("button", {type: "button", class: "dg-pop-item", role: "option", onclick: () => this.openFilterEditor(c.k, anchor, true)},
+          svg(this.filterKind(c) === "range" ? ICON.range : ICON.list, "dg-ico dg-pop-ico"),
+          h("span", {class: "dg-pop-label", text: c.l}),
+          filterOn(this.filters[c.k]) ? h("span", {class: "dg-pop-on", text: this.filterSummary(c.k)}) : null)))
+    }
+    find.addEventListener("input", fill)
+    find.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") list.querySelector(".dg-pop-item")?.click()
+      if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector(".dg-pop-item")?.focus() }
+    })
+    list.addEventListener("keydown", (e) => {
+      const items = [...list.querySelectorAll(".dg-pop-item")], i = items.indexOf(document.activeElement)
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus() }
+      if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 ? find : items[i - 1]).focus() }
+    })
+    fill()
+    pop.append(h("div", {class: "dg-pop-head"}, h("p", {class: "dg-pop-title", text: "Фільтрувати за"})), find, list)
+    this.placePop()
+    find.focus()
+  },
+
+  // Step 2: what to keep in that column.
+  openFilterEditor(k, anchor, fromPicker = false) {
+    const c = this.col(k)
+    const pop = this.openPop(anchor, `Фільтр: ${c.l}`)
+    pop.classList.add("is-editor")
+    const reset = h("button", {type: "button", class: "dg-link", text: "Скинути", onclick: () => { this.setFilter(k, null); this.openFilterEditor(k, anchor, fromPicker) }})
+    const head = h("div", {class: "dg-pop-head"},
+      fromPicker ? h("button", {type: "button", class: "dg-icon-btn", "aria-label": "Назад до колонок", onclick: () => this.openFilterPicker(anchor)}, svg(ICON.back)) : null,
+      h("p", {class: "dg-pop-title is-strong", text: c.l}),
+      h("span", {class: "dg-spacer"}),
+      filterOn(this.filters[k]) ? reset : null)
+    pop.append(head, this.filterKind(c) === "range" ? this.rangeEditor(c) : this.valuesEditor(c))
+    this.placePop()
+    pop.querySelector("input")?.focus()
+  },
+
+  valuesEditor(c) {
+    const k = c.k
+    const pool = this.filtered(k)
+    const counts = new Map(), sample = new Map()
+    for (const r of this.rows) { const v = valueOf(r.c?.[k]); if (!sample.has(v)) { sample.set(v, r.c?.[k]); counts.set(v, 0) } }
+    for (const r of pool) { const v = valueOf(r.c?.[k]); counts.set(v, (counts.get(v) || 0) + 1) }
+    const all = [...counts.keys()].sort((a, b) => (a === "—") - (b === "—") || collator.compare(a, b))
+    const cur = () => this.filters[k] || {}
+    const find = h("input", {type: "search", class: "dg-pop-search", placeholder: all.length > 8 ? `Знайти серед ${all.length}…` : "Містить…", "aria-label": `Знайти значення: ${c.l}`, value: cur().text || ""})
+    const list = h("div", {class: "dg-pop-list is-values", role: "listbox", "aria-multiselectable": "true"})
+    const foot = h("div", {class: "dg-pop-foot"})
+    const toggle = (v) => {
+      const set = new Set(cur().values || [])
+      set.has(v) ? set.delete(v) : set.add(v)
+      this.setFilter(k, set.size ? {values: [...set]} : null)
+      fill()
+    }
+    const fill = () => {
+      const q = find.value.trim().toLocaleLowerCase("uk")
+      const chosen = new Set(cur().values || [])
+      const shown = all.filter((v) => !q || v.toLocaleLowerCase("uk").includes(q)).slice(0, 300)
+      const items = []
+      if (q) items.push(h("button", {type: "button", class: `dg-pop-item is-contains${cur().text === find.value.trim() ? " is-on" : ""}`, role: "option",
+        onclick: () => { this.setFilter(k, {text: find.value.trim()}); fill() }},
+        svg(ICON.search, "dg-ico dg-pop-ico"), h("span", {class: "dg-pop-label"}, "Містить ", h("b", {text: `«${find.value.trim()}»`}))))
+      for (const v of shown) {
+        const n = counts.get(v) || 0
+        const on = chosen.has(v)
+        const cell = sample.get(v) || {v}
+        items.push(h("button", {type: "button", class: `dg-pop-item is-value${on ? " is-on" : ""}${n ? "" : " is-empty"}`, role: "option", "aria-selected": String(on), onclick: () => toggle(v)},
+          h("span", {class: "dg-box", "aria-hidden": "true"}, on ? svg(ICON.check, "dg-ico") : null),
+          h("span", {class: "dg-pop-label"}, renderCell({v: cell.v ?? v, b: cell.b, tt: null}, c)),
+          h("span", {class: "dg-pop-count", text: String(n)})))
+      }
+      if (!items.length) items.push(h("p", {class: "dg-pop-none", text: "Нічого не знайдено"}))
+      list.replaceChildren(...items)
+      const n = chosen.size
+      foot.replaceChildren(
+        h("span", {class: "dg-pop-hint", text: n ? `Вибрано ${n} ${plural(n, "значення", "значення", "значень")} · ${this.view.length} ${plural(this.view.length, "рядок", "рядки", "рядків")}` : `${all.length} ${plural(all.length, "значення", "значення", "значень")}`}),
+        h("span", {class: "dg-spacer"}),
+        h("button", {type: "button", class: "dg-link", text: "Усі показані", onclick: () => { this.setFilter(k, {values: [...new Set([...chosen, ...shown])]}); fill() }}),
+        ...(n ? [h("button", {type: "button", class: "dg-link", text: "Жодного", onclick: () => { this.setFilter(k, null); fill() }})] : []))
+    }
+    find.addEventListener("input", fill)
+    find.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && find.value.trim()) { this.setFilter(k, {text: find.value.trim()}); fill() }
+      if (e.key === "ArrowDown") { e.preventDefault(); list.querySelector(".dg-pop-item")?.focus() }
+    })
+    list.addEventListener("keydown", (e) => {
+      const items = [...list.querySelectorAll(".dg-pop-item")], i = items.indexOf(document.activeElement)
+      if (e.key === "ArrowDown") { e.preventDefault(); items[Math.min(i + 1, items.length - 1)]?.focus() }
+      if (e.key === "ArrowUp") { e.preventDefault(); (i <= 0 ? find : items[i - 1]).focus() }
+    })
+    fill()
+    return h("div", {class: "dg-pop-body"}, find, list, foot)
+  },
+
+  rangeEditor(c) {
+    const k = c.k
+    const keys = this.rows.map((r) => keyOf(r.c?.[k])).filter(isNum)
+    if (!keys.length) return h("p", {class: "dg-pop-none", text: "У колонці немає чисел"})
+    const lo = Math.min(...keys), hi = Math.max(...keys)
+    const pool = this.filtered(k).map((r) => keyOf(r.c?.[k])).filter(isNum)
+    // labels come from the cells, so units and formatting match the table
+    const byKey = this.rows.map((r) => r.c?.[k]).filter((x) => isNum(keyOf(x))).sort((a, b) => keyOf(a) - keyOf(b))
+    const label = (x) => {
+      let best = byKey[0]
+      for (const cell of byKey) { if (keyOf(cell) <= x) best = cell; else break }
+      return best?.v ?? String(x)
+    }
+    const BINS = 28, span = hi - lo || 1
+    const bins = new Array(BINS).fill(0)
+    for (const x of pool) bins[Math.min(BINS - 1, Math.floor(((x - lo) / span) * BINS))]++
+    const peak = Math.max(1, ...bins)
+    const f = this.filters[k] || {}
+    let a = f.min ?? lo, b = f.max ?? hi
+    const steps = 400
+    const toPos = (x) => Math.round(((x - lo) / span) * steps)
+    const fromPos = (p) => (p <= 0 ? lo : p >= steps ? hi : lo + (span * p) / steps)
+    const hist = h("div", {class: "dg-hist", "aria-hidden": "true"}, bins.map((n) => h("span", {style: {height: `${Math.max(n ? 8 : 2, (n / peak) * 100)}%`}})))
+    const sA = h("input", {type: "range", min: "0", max: String(steps), value: String(toPos(a)), "aria-label": `${c.l}: від`})
+    const sB = h("input", {type: "range", min: "0", max: String(steps), value: String(toPos(b)), "aria-label": `${c.l}: до`})
+    const track = h("div", {class: "dg-slider"}, h("span", {class: "dg-slider-fill"}), sA, sB)
+    const from = h("output", {class: "dg-range-val"}), to = h("output", {class: "dg-range-val"})
+    const meta = h("p", {class: "dg-pop-hint"})
+    const paint = () => {
+      const pa = toPos(a) / steps * 100, pb = toPos(b) / steps * 100
+      track.firstChild.style.left = `${pa}%`
+      track.firstChild.style.right = `${100 - pb}%`
+      ;[...hist.children].forEach((bar, i) => bar.classList.toggle("is-in", (i + 1) / BINS * 100 > pa && i / BINS * 100 < pb))
+      from.textContent = label(a)
+      to.textContent = label(b)
+      const n = pool.filter((x) => x >= a && x <= b).length
+      meta.textContent = `${n} з ${pool.length} ${plural(pool.length, "рядка", "рядків", "рядків")}`
+    }
+    const apply = () => this.setFilter(k, a <= lo && b >= hi ? null : {min: a <= lo ? null : a, max: b >= hi ? null : b})
+    let t
+    const onInput = (which) => {
+      let pa = Number(sA.value), pb = Number(sB.value)
+      if (pa > pb) { if (which === "a") pa = pb; else pb = pa; sA.value = pa; sB.value = pb }
+      a = fromPos(pa); b = fromPos(pb)
+      paint()
+      clearTimeout(t); t = setTimeout(apply, 60)
+    }
+    sA.addEventListener("input", () => onInput("a"))
+    sB.addEventListener("input", () => onInput("b"))
+    paint()
+    return h("div", {class: "dg-pop-body"},
+      h("div", {class: "dg-range-vals"}, h("span", {class: "dg-range-k", text: "від"}), from, h("span", {class: "dg-range-dash", text: "—"}), h("span", {class: "dg-range-k", text: "до"}), to),
+      hist, track, meta)
+  },
+
+  filterSummary(k) {
+    const f = this.filters[k]
+    if (!filterOn(f)) return ""
+    if (f.text) return `містить «${f.text}»`
+    if (f.values) return f.values.length <= 2 ? f.values.join(", ") : `${f.values.slice(0, 2).join(", ")} +${f.values.length - 2}`
+    const cells = this.rows.map((r) => r.c?.[k]).filter((x) => isNum(keyOf(x))).sort((a, b) => keyOf(a) - keyOf(b))
+    const at = (x, up) => (up ? cells.find((c) => keyOf(c) >= x) : [...cells].reverse().find((c) => keyOf(c) <= x))?.v ?? x
+    if (f.min != null && f.max != null) return `${at(f.min, true)} – ${at(f.max, false)}`
+    return f.min != null ? `≥ ${at(f.min, true)}` : `≤ ${at(f.max, false)}`
   },
 
   // ---------- render ----------
@@ -433,8 +646,13 @@ export const DataGrid = {
   },
 
   paintChrome() {
-    const total = this.rows.length, shown = this.view.length
-    this.count.textContent = shown === total ? `${total} ${plural(total, "рядок", "рядки", "рядків")}` : `${shown} з ${total}`
+    // a lazy grid knows the full count from the server, not just the loaded rows
+    const serverTotal = Number(this.el.dataset.total)
+    const total = Number.isFinite(serverTotal) && this.el.dataset.total !== undefined && this.el.dataset.total !== "" ? Math.max(serverTotal, this.rows.length) : this.rows.length
+    const shown = this.view.length
+    const narrowed = !!this.query.trim() || this.activeFilters > 0 || this.onlySelected
+    const fmt = (n) => n.toLocaleString("uk")
+    this.count.textContent = narrowed ? `${fmt(shown)} з ${fmt(total)}` : `${fmt(total)} ${plural(total, "рядок", "рядки", "рядків")}`
     const badge = this.filterBtn.querySelector(".dg-badge")
     badge.hidden = !this.activeFilters
     badge.textContent = String(this.activeFilters)
@@ -447,16 +665,21 @@ export const DataGrid = {
         h("span", {class: "dg-chip-k", text: "Сортування"}), h("span", {text}), svg(ICON.x, "dg-ico dg-chip-x")))
     }
     for (const [k, f] of Object.entries(this.filters)) {
+      if (!filterOn(f)) continue
       const c = this.col(k)
-      const text = f.text ? `містить «${f.text}»` : f.value != null ? f.value : `${f.min ?? "…"} – ${f.max ?? "…"}`
-      chips.push(h("button", {type: "button", class: "dg-chip", onclick: () => { delete this.filters[k]; this.buildFilterRow(); this.refresh(true) }},
-        h("span", {class: "dg-chip-k", text: c?.l}), h("span", {text}), svg(ICON.x, "dg-ico dg-chip-x")))
+      const main = h("button", {type: "button", class: "dg-chip-main", "aria-haspopup": "dialog", title: "Змінити фільтр",
+        onclick: (e) => { e.stopPropagation(); this.openFilterEditor(k, main) }},
+        svg(ICON.filter, "dg-ico dg-chip-ico"), h("span", {class: "dg-chip-k", text: c?.l}), h("span", {class: "dg-chip-v", text: this.filterSummary(k)}))
+      chips.push(h("span", {class: "dg-chip is-filter"}, main,
+        h("button", {type: "button", class: "dg-chip-x-btn", "aria-label": `Прибрати фільтр: ${c?.l}`, onclick: () => { this.closePop(); this.setFilter(k, null) }}, svg(ICON.x, "dg-ico dg-chip-x"))))
     }
     if (this.onlySelected) {
       chips.push(h("button", {type: "button", class: "dg-chip is-accent", onclick: () => { this.onlySelected = false; this.refresh(true); this.paintBulk() }},
         h("span", {text: "Лише вибрані"}), svg(ICON.x, "dg-ico dg-chip-x")))
     }
-    this.chips.replaceChildren(...chips)
+    if (this.activeFilters > 1) chips.push(h("button", {type: "button", class: "dg-link", text: "Скинути фільтри", onclick: () => { this.closePop(); this.filters = {}; this.refresh(true) }}))
+    this.chips.replaceChildren(...chips.filter(Boolean))
+    for (const cell of this.head.querySelectorAll(".dg-hcell[data-k]")) cell.classList.toggle("is-filtered", filterOn(this.filters[cell.dataset.k]))
     this.chips.hidden = chips.length === 0
 
     const nothing = this.rows.length === 0
@@ -480,7 +703,7 @@ export const DataGrid = {
     this.search.value = ""
     this.filters = {}
     this.onlySelected = false
-    this.buildFilterRow()
+    this.closePop()
     this.refresh(true)
     this.paintBulk()
   },
@@ -496,7 +719,8 @@ export const DataGrid = {
     this.off = off
     const total = off[off.length - 1]
     this.body.style.height = `${total}px`
-    const headH = this.head.offsetHeight + (this.filterRow.hidden ? 0 : this.filterRow.offsetHeight)
+    this.maybeLoadMore()
+    const headH = this.head.offsetHeight
     const top = Math.max(0, this.scroller.scrollTop - headH)
     const bottom = top + (this.scroller.clientHeight || 600)
     let first = bsearch(off, top)
@@ -820,6 +1044,7 @@ export const DataGrid = {
       return
     }
     if (e.key === "Enter" || e.key === " ") { e.preventDefault(); this.sortBy(k, e.shiftKey) }
+    if (e.key === "f" || (e.altKey && e.key === "ArrowDown")) { e.preventDefault(); this.openFilterEditor(k, e.currentTarget) }
     if (e.altKey && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault()
       const order = this.state.order.filter((x) => !this.state.hidden[x])
@@ -859,6 +1084,7 @@ export const DataGrid = {
     if (e.button !== 0) return
     const cell = e.currentTarget
     if (e.target.classList.contains("dg-resize")) return this.startResize(e, k)
+    if (e.target.closest(".dg-hfilter")) return
     const startX = e.clientX, startY = e.clientY
     let drag = null
     const move = (ev) => {
