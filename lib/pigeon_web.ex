@@ -81,6 +81,7 @@ defmodule PigeonWeb do
       import Phoenix.HTML
       # Core UI components
       import PigeonWeb.CoreComponents
+      import PigeonWeb.RaceComponents
 
       # Common modules used in templates
       alias Phoenix.LiveView.JS

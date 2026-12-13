@@ -39,7 +39,7 @@ GET /races/:id/results
 ```
 
 ## Серіалізація
-`speed` → `Decimal.to_float/1` у JSON (2 знаки гарантує round). Перевірити, що `1234.5` не стане `1234.50` проблемою — у JSON число, порівнюємо як число.
+API пише швидкість як JSON-число рівно з двома знаками, прямо з `Decimal` (`Jason.Fragment`): `1000.00`, `1234.50`. *Виявлено smoke-тестом:* `Decimal.to_float/1` + Jason дає `1.0e3` — валідне число, але ламає наївні текстові порівняння. `to_protocol/1` (float) лишився для тестів і порівнянь за значенням.
 
 ## Файли
 `lib/pigeon/scoring.ex`, `lib/pigeon/club/race.ex` (action `:results`), `lib/pigeon_web/controllers/result_controller.ex`, `test/pigeon/scoring_test.exs`, `test/pigeon_web/results_test.exs`.

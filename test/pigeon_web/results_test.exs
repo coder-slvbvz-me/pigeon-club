@@ -70,6 +70,13 @@ defmodule PigeonWeb.ResultsTest do
     assert conn |> get(~p"/races/R1/results") |> json_response(200) == @expected
   end
 
+  test "speeds are written with exactly two decimals", %{conn: conn} do
+    send_all(conn, @events)
+
+    assert conn |> get(~p"/races/R1/results") |> response(200) ==
+             ~s([{"ring":"UA-2","speed_m_per_min":1250.00},{"ring":"UA-1","speed_m_per_min":1000.00}])
+  end
+
   test "any order with duplicates gives the same results", %{conn: conn} do
     send_all(conn, shuffle_dup(@events, 4242))
     assert conn |> get(~p"/races/R1/results") |> json_response(200) == @expected

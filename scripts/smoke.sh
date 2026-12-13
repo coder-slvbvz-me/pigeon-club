@@ -49,7 +49,7 @@ step "protocol: POST /events, GET results"
 post '{"type":"race","race_id":"SMOKE-1","release_at":"2026-06-01T07:00:00Z","entries":[{"ring":"SMOKE-A","loft_id":"L1"}],"distances_m":{"L1":120000}}'
 post '{"type":"arrival","timer_id":"SMOKE-T","seq":1,"race_id":"SMOKE-1","ring":"SMOKE-A","clock":"2026-06-01T09:00:00Z"}'
 post '{"type":"arrival","timer_id":"SMOKE-T","seq":1,"race_id":"SMOKE-1","ring":"SMOKE-A","clock":"2026-06-01T09:00:00Z"}'
-EXPECTED='[{"ring":"SMOKE-A","speed_m_per_min":1000.0}]'
+EXPECTED='[{"ring":"SMOKE-A","speed_m_per_min":1000.00}]'
 ACTUAL=$(curl -fsS "$URL/races/SMOKE-1/results")
 [[ "$ACTUAL" == "$EXPECTED" ]] || fail "results: expected $EXPECTED, got $ACTUAL"
 echo "results: $ACTUAL"

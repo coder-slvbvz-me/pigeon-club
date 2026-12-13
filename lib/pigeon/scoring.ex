@@ -93,6 +93,17 @@ defmodule Pigeon.Scoring do
     Enum.map(ranked, &%{ring: &1.ring, speed_m_per_min: Decimal.to_float(&1.speed)})
   end
 
+  @doc """
+  The protocol response ready for `Jason`: speeds are written exactly as
+  rounded, with two decimals (`1000.00`, never `1.0e3`).
+  """
+  @spec to_json(Result.t()) :: [map()]
+  def to_json(%Result{ranked: ranked}) do
+    Enum.map(ranked, fn r ->
+      %{ring: r.ring, speed_m_per_min: Jason.Fragment.new(Decimal.to_string(r.speed, :normal))}
+    end)
+  end
+
   # -- per bird ---------------------------------------------------------------
 
   defp outcome(ring, loft_id, distance, release, arrivals) do

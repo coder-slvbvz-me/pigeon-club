@@ -29,4 +29,11 @@ defmodule PigeonWeb.Router do
     get "/", Redirect, to: "/ui/races"
     get "/ui", Redirect, to: "/ui/races"
   end
+
+  scope "/ui", PigeonWeb do
+    pipe_through :browser
+
+    live "/races", RaceIndexLive
+    live "/races/:race_id", RaceShowLive
+  end
 end

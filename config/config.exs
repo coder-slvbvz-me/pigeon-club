@@ -54,6 +54,9 @@ config :spark,
     "Ash.Domain": [section_order: [:resources, :policies, :authorization, :domain, :execution]]
   ]
 
+# Club-local times in the UI (Europe/Kyiv)
+config :elixir, :time_zone_database, Tz.TimeZoneDatabase
+
 config :pigeon,
   ecto_repos: [Pigeon.Repo],
   ash_domains: [Pigeon.Club],
