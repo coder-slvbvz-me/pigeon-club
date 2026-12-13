@@ -39,4 +39,7 @@ defmodule Pigeon.Club do
       define :list_ring_replacements, action: :read
     end
   end
+
+  @doc "How many distinct events the journal holds (retries are not rows)."
+  def count_raw_events!, do: Ash.count!(Pigeon.Club.RawEvent)
 end

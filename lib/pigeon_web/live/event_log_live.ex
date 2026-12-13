@@ -2,9 +2,10 @@ defmodule PigeonWeb.EventLogLive do
   @moduledoc """
   `/ui/events` — raw protocol events as they arrived, newest first (spec 014).
 
-  The grid gets the newest events once (a page, 1000 by default); new events and retries come
-  as `push_event("grid:events", %{upsert: rows})`, older pages as
-  `%{append: rows}` (spec 016) — the page never resends the whole journal.
+  The grid gets the newest page of events once; new events and retries come
+  as `push_event("grid:events", %{upsert: rows})`. Older pages load lazily
+  when the user scrolls near the end (the grid pushes `"more"`, rows come
+  back as `%{append: rows}`), so the page never resends the whole journal (spec 016).
   Search and filters work in the grid; each row expands into its JSON.
   """
   use PigeonWeb, :live_view
@@ -20,21 +21,21 @@ defmodule PigeonWeb.EventLogLive do
     {:ok,
      socket
      |> assign(page_title: "Журнал подій", refresh_queued: false)
-     |> assign(rows: Enum.map(page.results, &row/1), count: length(page.results))
+     |> assign(rows: Enum.map(page.results, &row/1), total: Pigeon.Club.count_raw_events!())
      |> assign(newest_at: newest(page.results, nil), loaded: ids(page.results))
      |> assign_page(page)}
   end
 
   @impl true
+  def handle_event("more", _params, %{assigns: %{more?: false}} = socket),
+    do: {:noreply, socket}
+
   def handle_event("more", _params, socket) do
     page = journal(%{}, after: socket.assigns.cursor, limit: page_size())
 
     {:noreply,
      socket
-     |> assign(
-       loaded: MapSet.union(socket.assigns.loaded, ids(page.results)),
-       count: socket.assigns.count + length(page.results)
-     )
+     |> assign(loaded: MapSet.union(socket.assigns.loaded, ids(page.results)))
      |> assign_page(page)
      |> push_event("grid:events", %{append: Enum.map(page.results, &row/1)})}
   end
@@ -48,10 +49,10 @@ defmodule PigeonWeb.EventLogLive do
     {:noreply,
      socket
      |> LiveRefresh.done()
+     |> assign(total: Pigeon.Club.count_raw_events!())
      |> assign(
        newest_at: newest(new, socket.assigns.newest_at),
-       loaded: MapSet.union(socket.assigns.loaded, ids(new)),
-       count: socket.assigns.count + length(new)
+       loaded: MapSet.union(socket.assigns.loaded, ids(new))
      )
      |> push_rows(new)}
   end
@@ -69,7 +70,7 @@ defmodule PigeonWeb.EventLogLive do
     end
   end
 
-  defp page_size, do: Application.get_env(:pigeon, :journal_page, 1000)
+  defp page_size, do: Application.get_env(:pigeon, :journal_page, 300)
 
   defp push_rows(socket, []), do: socket
 
@@ -181,12 +182,7 @@ defmodule PigeonWeb.EventLogLive do
 
     ~H"""
     <Layouts.app flash={@flash} active={:events}>
-      <Layouts.page_header title="Журнал подій">
-        <:subtitle>
-          Сирі події протоколу так, як вони надійшли, новіші зверху. Повтор тієї самої події нічого не змінює,
-          лише збільшує лічильник повторів. Розгорніть рядок, щоб побачити JSON.
-        </:subtitle>
-      </Layouts.page_header>
+      <Layouts.page_header title="Журнал подій" />
 
       <Grid.grid
         id="events"
@@ -195,17 +191,11 @@ defmodule PigeonWeb.EventLogLive do
         columns={@columns}
         rows={@rows}
         sort={[["received", "desc"]]}
+        lazy="more"
+        more={@more?}
+        total={@total}
         empty="Подій немає. Їх надсилають таймери і клуб через POST /events."
       />
-
-      <div class="flex items-center gap-3">
-        <button :if={@more?} id="more" type="button" phx-click="more" class="dg-btn">
-          Завантажити старіші
-        </button>
-        <span class="hint">
-          Завантажено {Format.integer(@count)} {Format.plural(@count, "подію", "події", "подій")}
-        </span>
-      </div>
     </Layouts.app>
     """
   end

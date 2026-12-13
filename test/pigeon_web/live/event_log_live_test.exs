@@ -74,17 +74,23 @@ defmodule PigeonWeb.EventLogLiveTest do
     assert length(event_ids(view)) == 1
   end
 
-  test "older events load on demand", %{conn: conn} do
+  test "older events load lazily as the grid asks for them", %{conn: conn} do
     Application.put_env(:pigeon, :journal_page, 50)
     on_exit(fn -> Application.delete_env(:pigeon, :journal_page) end)
     for seq <- 1..55, do: ingest!(arrival("T1", seq))
     {:ok, view, _} = live(conn, ~p"/ui/events")
 
     assert length(event_ids(view)) == 50
-    view |> element("#more") |> render_click()
+    assert view |> element("#events") |> render() =~ ~s(data-more="true")
+    # the counter shows every event, not only the loaded page
+    assert view |> element("#events") |> render() =~ ~s(data-total="55")
+    # the grid pushes "more" when the user scrolls near the end
+    render_hook(view, "more", %{})
     assert_push_event(view, "grid:events", %{append: older})
     assert length(older) == 5
-    refute has_element?(view, "#more")
+    assert view |> element("#events") |> render() =~ ~s(data-more="false")
+    render_hook(view, "more", %{})
+    refute_push_event(view, "grid:events", %{append: _})
   end
 
   test "payload is escaped and nested in the row", %{conn: conn} do

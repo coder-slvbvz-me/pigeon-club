@@ -27,6 +27,17 @@ defmodule PigeonWeb.Grid do
   attr :class, :string, default: nil
   attr :open, :list, default: [], doc: "ids of rows shown expanded (e.g. from the URL)"
 
+  attr :lazy, :string,
+    default: nil,
+    doc:
+      "event pushed when the user scrolls near the end; the reply rows come as `%{append: rows}`"
+
+  attr :more, :boolean, default: false, doc: "whether the server has more rows for `lazy`"
+
+  attr :total, :integer,
+    default: nil,
+    doc: "how many rows exist in all (for lazy grids, where only some are loaded)"
+
   def grid(assigns) do
     ~H"""
     <div
@@ -42,6 +53,9 @@ defmodule PigeonWeb.Grid do
       data-sort={Jason.encode!(@sort)}
       data-empty={@empty}
       data-open={Jason.encode!(@open)}
+      data-lazy={@lazy}
+      data-more={@lazy && to_string(@more)}
+      data-total={@total}
     >
       <div id={"#{@id}-ui"} phx-update="ignore" class="dg-ui">
         <div class="dg-skeleton" aria-hidden="true">
