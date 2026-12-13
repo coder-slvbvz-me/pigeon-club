@@ -67,7 +67,7 @@ for _ in $(seq 1 90); do
   docker compose -p "$PROJECT" logs simulator 2>/dev/null | grep -q "season 1 finished" && break
   sleep 2
 done
-docker compose -p "$PROJECT" logs simulator | grep -q "season 1 finished" || fail "simulator did not finish a season"
+docker compose -p "$PROJECT" logs simulator | grep -q "season 1 finished" || { docker compose -p "$PROJECT" logs --tail 60 simulator app; fail "simulator did not finish a season"; }
 docker compose -p "$PROJECT" run --rm test mix pigeon.verify
 
 step "tests"
