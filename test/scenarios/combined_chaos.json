@@ -1,0 +1,168 @@
+{
+  "name": "combined_chaos",
+  "description": "Two races, a power cut, a late clock check, a late ring report, a stray bird, pre-release visits and repeats, all out of order with duplicates. T1's clock is reset before the release and checked only a week later (before race 2).",
+  "events": [
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 4,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-901",
+      "clock": "2000-01-01T02:30:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "SC-CHAOS",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        },
+        {
+          "ring": "UA-3",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 2,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 1,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-901",
+      "clock": "2026-06-01T06:40:00Z"
+    },
+    {
+      "type": "power_on",
+      "timer_id": "T1",
+      "seq": 2,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-2",
+      "clock": "2026-06-01T06:59:59Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 3,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-3",
+      "clock": "2026-06-01T08:20:00.500Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 4,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-55",
+      "clock": "2026-06-01T08:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 5,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:25:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 3,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-901",
+      "clock": "2000-01-01T02:00:00Z"
+    },
+    {
+      "type": "race",
+      "race_id": "SC-CHAOS-2",
+      "release_at": "2026-06-08T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 6,
+      "race_id": "SC-CHAOS-2",
+      "ring": "UA-901",
+      "clock": "2000-01-08T02:00:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "T1",
+      "seq": 5,
+      "clock": "2000-01-08T00:00:00Z",
+      "true_time": "2026-06-08T07:00:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-1",
+      "new_ring": "UA-901"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 2,
+      "race_id": "SC-CHAOS",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-1",
+      "new_ring": "UA-901"
+    }
+  ],
+  "expected": {
+    "SC-CHAOS": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-3",
+        "speed_m_per_min": 1249.87
+      },
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ],
+    "SC-CHAOS-2": [
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "name": "not_entered_bird",
+  "description": "UA-77 lives in loft L1 but was not entered; its arrival is ignored. UA-2 did not arrive at all.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-NOTENTERED",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 1,
+      "race_id": "SC-NOTENTERED",
+      "ring": "UA-77",
+      "clock": "2026-06-01T08:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 2,
+      "race_id": "SC-NOTENTERED",
+      "ring": "UA-1",
+      "clock": "2026-06-01T09:00:00Z"
+    }
+  ],
+  "expected": {
+    "SC-NOTENTERED": [
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

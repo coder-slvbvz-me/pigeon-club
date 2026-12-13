@@ -1,0 +1,53 @@
+{
+  "name": "basic",
+  "description": "Two birds arrive once; speed = distance / flight minutes, fastest first.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-BASIC",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 1,
+      "race_id": "SC-BASIC",
+      "ring": "UA-1",
+      "clock": "2026-06-01T09:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-BASIC",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    }
+  ],
+  "expected": {
+    "SC-BASIC": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

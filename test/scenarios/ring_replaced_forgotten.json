@@ -1,0 +1,49 @@
+{
+  "name": "ring_replaced_forgotten",
+  "description": "The owner never reports the replacement: UA-901 cannot be matched to UA-1.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-RING-FORGOT",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 1,
+      "race_id": "SC-RING-FORGOT",
+      "ring": "UA-901",
+      "clock": "2026-06-01T09:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-RING-FORGOT",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    }
+  ],
+  "expected": {
+    "SC-RING-FORGOT": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      }
+    ]
+  }
+}

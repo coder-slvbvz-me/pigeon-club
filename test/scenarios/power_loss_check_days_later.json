@@ -1,0 +1,66 @@
+{
+  "name": "power_loss_check_days_later",
+  "description": "The judge checks T1's clock only days later; the offset still applies to the whole segment.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-PWR-LATECHECK",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "power_on",
+      "timer_id": "T1",
+      "seq": 1,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 2,
+      "race_id": "SC-PWR-LATECHECK",
+      "ring": "UA-1",
+      "clock": "2000-01-01T01:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-PWR-LATECHECK",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    },
+    {
+      "type": "clock_check",
+      "timer_id": "T1",
+      "seq": 3,
+      "clock": "2000-01-04T00:00:00Z",
+      "true_time": "2026-06-04T08:00:00Z"
+    }
+  ],
+  "expected": {
+    "SC-PWR-LATECHECK": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

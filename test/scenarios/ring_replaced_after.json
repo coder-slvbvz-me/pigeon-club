@@ -1,0 +1,58 @@
+{
+  "name": "ring_replaced_after",
+  "description": "The owner reports the replacement only after the race.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-RING-AFTER",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 1,
+      "race_id": "SC-RING-AFTER",
+      "ring": "UA-901",
+      "clock": "2026-06-01T09:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-RING-AFTER",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    },
+    {
+      "type": "ring_replaced",
+      "old_ring": "UA-1",
+      "new_ring": "UA-901"
+    }
+  ],
+  "expected": {
+    "SC-RING-AFTER": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      },
+      {
+        "ring": "UA-1",
+        "speed_m_per_min": 1000.0
+      }
+    ]
+  }
+}

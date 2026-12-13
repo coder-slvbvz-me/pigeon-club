@@ -1,0 +1,55 @@
+{
+  "name": "power_loss_without_check",
+  "description": "Power cut and no clock check: UA-1's arrival time cannot be known, so it is not ranked.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-PWR-NOCHECK",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    },
+    {
+      "type": "power_on",
+      "timer_id": "T1",
+      "seq": 1,
+      "clock": "2000-01-01T00:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T1",
+      "seq": 2,
+      "race_id": "SC-PWR-NOCHECK",
+      "ring": "UA-1",
+      "clock": "2000-01-01T01:00:00Z"
+    },
+    {
+      "type": "arrival",
+      "timer_id": "T2",
+      "seq": 1,
+      "race_id": "SC-PWR-NOCHECK",
+      "ring": "UA-2",
+      "clock": "2026-06-01T08:20:00Z"
+    }
+  ],
+  "expected": {
+    "SC-PWR-NOCHECK": [
+      {
+        "ring": "UA-2",
+        "speed_m_per_min": 1250.0
+      }
+    ]
+  }
+}

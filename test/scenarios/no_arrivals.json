@@ -1,0 +1,28 @@
+{
+  "name": "no_arrivals",
+  "description": "A race nobody has finished yet returns an empty list.",
+  "events": [
+    {
+      "type": "race",
+      "race_id": "SC-NOTHING",
+      "release_at": "2026-06-01T07:00:00Z",
+      "entries": [
+        {
+          "ring": "UA-1",
+          "loft_id": "L1"
+        },
+        {
+          "ring": "UA-2",
+          "loft_id": "L2"
+        }
+      ],
+      "distances_m": {
+        "L1": 120000,
+        "L2": 100000
+      }
+    }
+  ],
+  "expected": {
+    "SC-NOTHING": []
+  }
+}
