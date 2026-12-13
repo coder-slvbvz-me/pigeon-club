@@ -55,9 +55,7 @@ lib/
     club/
       race.ex                # Ash Resource
       entry.ex
-      arrival.ex
-      timer_reset.ex         # power_on
-      clock_check.ex
+      timer_event.ex         # arrival, power_on, clock_check
       ring_replacement.ex
       raw_event.ex           # журнал сирих подій
     ingest.ex                # розбір JSON → виклик потрібної Ash-дії
@@ -85,13 +83,11 @@ scripts/verify.sh            # прогнати сценарій проти за
 |---|---|---|
 | `Race` | `race_id`, `release_at`, `distances_m` (map) | `race_id` |
 | `Entry` | `race_id`, `ring`, `loft_id` | `race_id + ring` |
-| `Arrival` | `timer_id`, `seq`, `race_id`, `ring`, `clock` | `timer_id + seq` |
-| `TimerReset` | `timer_id`, `seq`, `clock` | `timer_id + seq` |
-| `ClockCheck` | `timer_id`, `seq`, `clock`, `true_time` | `timer_id + seq` |
+| `TimerEvent` | `type` (`arrival`/`power_on`/`clock_check`), `timer_id`, `seq`, `clock`, `race_id`, `ring`, `true_time` | `timer_id + seq` |
 | `RingReplacement` | `old_ring`, `new_ring` | `old_ring + new_ring` |
 | `RawEvent` | `idempotency_key`, `type`, `payload` (jsonb), `received_at` | `idempotency_key` |
 
-- Події таймера (`arrival`, `power_on`, `clock_check`) ділять один простір `timer_id + seq`: унікальний індекс на окремій таблиці або перевірка в `Ingest`, щоб та сама пара не з'явилась у двох типах.
+- Події таймера (`arrival`, `power_on`, `clock_check`) ділять один простір `timer_id + seq`, тому вони в одній таблиці з унікальною identity; обов'язкові поля за типом — Ash-валідації.
 - `idempotency_key` для `RawEvent`: `timer_id:seq` для подій таймера, `race:race_id`, `ring:old→new`.
 - Час зберігається як `utc_datetime_usec`; `clock` — теж UTC-рядок, але **не** справжній час.
 
@@ -100,7 +96,7 @@ scripts/verify.sh            # прогнати сценарій проти за
 ### 5.1 Прийом події: `POST /events`
 
 1. `EventController` парсить JSON, `Ingest.ingest/1` розбирає за `type`.
-2. В одній транзакції: `RawEvent` (upsert, `on_conflict: nothing`) + типізований ресурс через Ash `create` з `upsert?: true` за identity.
+2. В одній транзакції: спершу `RawEvent` (унікальний `idempotency_key`); конфлікт → дублікат, нічого більше не пишемо. Інакше — типізований ресурс через Ash `create`.
 3. Після коміту — `Phoenix.PubSub.broadcast("race:#{race_id}" | "events", ...)`.
 4. Відповіді:
    - `202`/`200` — прийнято, **включно з дублікатом** (повтор не має ламати відправника);

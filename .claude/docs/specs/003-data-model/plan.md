@@ -4,14 +4,13 @@
 Один Ash-ресурс на тип факту, `data_layer: AshPostgres.DataLayer`. Ідемпотентність — через identities + `upsert?`. Міграції — лише через `mix ash.codegen <name>`, без ручних правок (крім крайніх випадків).
 
 ## Ключові рішення
-- **Простір `timer_id + seq`.** Окрема таблиця `timer_events(timer_id, seq, type)` з unique index. `Arrival`/`TimerReset`/`ClockCheck` створюються в тій самій транзакції після вставки в `timer_events`. Конфлікт (той самий ключ, інший `type`) → помилка 422 у 004. Альтернатива (одна таблиця з усіма timer-подіями) відкинута: різні обов'язкові поля, гірша типізація.
-- **Upsert без оновлення.** `upsert_fields: []` → перша версія події перемагає; дублікат не змінює даних.
+- **Простір `timer_id + seq`.** Одна таблиця `timer_events` з полем `type` і унікальною identity `timer_id + seq`. *Змінено під час реалізації:* спершу планували три таблиці + окрему `timer_events` для ключа, але одна таблиця дає унікальність без координації між таблицями, а `Clock` і так читає всі події таймера разом. Обов'язкові поля за типом — Ash-валідації з `where: attribute_equals(:type, ...)`.
+- **Без upsert.** Дублікати зупиняє `RawEvent` (перша вставка в транзакції). Перша версія події перемагає.
 - **`Race` + `Entry` атомарно.** `Race.ingest` приймає аргумент `entries` і через `manage_relationship(:entries, type: :create)` створює записи.
-- **Читання для Scoring.** Функція `Pigeon.Club.race_bundle(race_id)` (code interface) повертає plain-структуру; `Scoring` не залежить від Ash-структур.
+- **Читання для Scoring.** `Pigeon.Club.Bundle.load(race_id)` повертає plain-мапи; `Scoring` не залежить від Ash-структур.
 
 ## Файли
-`lib/pigeon/club/{race,entry,arrival,timer_event,timer_reset,clock_check,ring_replacement,raw_event}.ex`, оновлений `club.ex`, `priv/repo/migrations/*`, `priv/resource_snapshots/*`.
+`lib/pigeon/club/{race,entry,timer_event,ring_replacement,raw_event,bundle}.ex`, оновлений `club.ex`, `priv/repo/migrations/*`, `priv/resource_snapshots/*`.
 
 ## Ризики
-- Поведінка `upsert?` з `upsert_fields: []` в AshPostgres — перевірити тестом, що дублікат не повертає помилку.
-- `manage_relationship` при upsert `Race` не має дублювати `Entry` → identity на `Entry` + `on_match: :ignore`.
+- Поява тієї самої пари `timer_id + seq` з іншим вмістом — порушення протоколу; перша подія перемагає (RawEvent), друга вважається дублікатом.

@@ -6,7 +6,7 @@
 Ash-ресурси, що зберігають факти з подій «як прийшли» з гарантією унікальності на рівні БД.
 
 ## Скоуп
-**Входить:** ресурси `Race`, `Entry`, `Arrival`, `TimerReset`, `ClockCheck`, `RingReplacement`, `RawEvent`; identities; міграції через `mix ash.codegen`; create-дії з upsert.
+**Входить:** ресурси `Race`, `Entry`, `TimerEvent`, `RingReplacement`, `RawEvent`; identities; міграції через `mix ash.codegen`; create-дії.
 **Не входить:** HTTP (004), розрахунок (007).
 
 ## Вимоги
@@ -14,26 +14,24 @@ Ash-ресурси, що зберігають факти з подій «як п
 |---|---|---|
 | `Race` | `race_id` (string, PK), `release_at` (utc_datetime_usec), `distances_m` (map loft_id → integer) | `race_id` |
 | `Entry` | `race_id`, `ring`, `loft_id` | `race_id + ring` |
-| `Arrival` | `timer_id`, `seq` (integer), `race_id`, `ring`, `clock` | `timer_id + seq` |
-| `TimerReset` | `timer_id`, `seq`, `clock` | `timer_id + seq` |
-| `ClockCheck` | `timer_id`, `seq`, `clock`, `true_time` | `timer_id + seq` |
+| `TimerEvent` | `type` (`arrival` / `power_on` / `clock_check`), `timer_id`, `seq` (integer), `clock`; `race_id`, `ring` (arrival); `true_time` (clock_check) | `timer_id + seq` |
 | `RingReplacement` | `old_ring`, `new_ring` | `old_ring + new_ring` |
 | `RawEvent` | `idempotency_key`, `type`, `payload` (jsonb), `received_at` | `idempotency_key` |
 
-1. Кожен ресурс має дію `create :ingest` з `upsert? true`, `upsert_identity` і `upsert_fields []` (перша версія перемагає, дублікат — no-op без помилки).
+1. Кожен ресурс має дію `create :ingest`. Ідемпотентність забезпечує `RawEvent` (004): дублікат зупиняється на його унікальному ключі й до типізованих ресурсів не доходить. Identities типізованих ресурсів — друга лінія захисту.
 2. `Race :ingest` створює `Race` і `Entry` атомарно (одна транзакція).
-3. Унікальність `timer_id + seq` між `Arrival`/`TimerReset`/`ClockCheck`: окрема таблиця `timer_events(timer_id, seq, type)` з унікальним індексом або еквівалент; конфлікт різних типів на одній парі → помилка валідації.
-4. Індекси для читання: `arrivals(race_id)`, `arrivals(timer_id, seq)`, `entries(race_id)`.
-5. Дії читання для `Scoring`: усі дані перегонів одним викликом (race + entries + arrivals за race_id + усі timer-події таймерів, що мають arrivals цих перегонів + усі ring_replacements).
+3. Усі події таймера — одна таблиця `timer_events`: пара `timer_id + seq` унікальна для будь-якого типу (так у протоколі), а корекції годинника потрібна вся історія таймера за `seq`. Обов'язкові поля за типом — Ash-валідації.
+4. Індекси для читання: `timer_events(race_id)`, `timer_events(timer_id, seq)` (унікальний), `entries(race_id, ring)` (унікальний).
+5. `Pigeon.Club.Bundle.load/1`: усі дані перегонів plain-мапами (race + entries + усі події таймерів, що мають arrivals цих перегонів + усі ring_replacements).
 
 ## Критерії приймання
 - [ ] Міграції згенеровані `mix ash.codegen`, застосовуються з нуля.
-- [ ] Повторний `create :ingest` з тими самими даними не створює дубліката й не повертає помилку.
+- [ ] Повторний `create :ingest` з тими самими даними не створює дубліката (помилка унікальності; на рівні API дублікат відсікає `RawEvent`, див. 004).
 - [ ] Унікальні індекси існують у БД (не лише в Ash).
 
 ## Тести
 - По одному тесту на ресурс: створення, дублікат, порушення обов'язкових полів.
-- Тест на конфлікт `timer_id + seq` між різними типами.
+- Тест: та сама пара `timer_id + seq` для іншого типу відхиляється.
 
 ## Відкриті питання
 - `distances_m` для `loft_id`, якого немає в `entries` — зберігаємо як є, ігноруємо при розрахунку.
