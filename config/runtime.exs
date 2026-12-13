@@ -38,7 +38,9 @@ if config_env() == :dev do
     ]
 end
 
-if config_env() == :prod do
+# The simulator runs from the same release (`bin/pigeon eval`) but never
+# touches the database or the endpoint, so it needs none of their settings.
+if config_env() == :prod and System.get_env("PIGEON_ROLE") != "simulator" do
   database_url =
     System.get_env("DATABASE_URL") ||
       raise """

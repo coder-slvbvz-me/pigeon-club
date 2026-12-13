@@ -1,0 +1,75 @@
+# Everything the club needs: `docker compose up --build`
+# Details: .claude/docs/INFRA.md
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: pigeon
+      POSTGRES_PASSWORD: pigeon
+      POSTGRES_DB: pigeon
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pigeon -d pigeon"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build:
+      context: .
+      target: final
+    image: pigeon-club:local
+    environment:
+      DATABASE_URL: ecto://pigeon:pigeon@db/pigeon
+      # Local-only value, not a secret: the app never leaves this machine.
+      SECRET_KEY_BASE: local-dev-only-not-a-secret-0123456789abcdef0123456789abcdef0123456789abcdef
+      PHX_HOST: localhost
+      PORT: "4000"
+    ports:
+      - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4000/health"]
+      interval: 2s
+      timeout: 3s
+      retries: 60
+    restart: unless-stopped
+
+  simulator:
+    image: pigeon-club:local
+    command: ["/app/bin/pigeon", "eval", "Pigeon.Simulator.run()"]
+    environment:
+      PIGEON_ROLE: simulator
+      APP_URL: http://app:4000
+      SIM_SEED: "42"
+      SIM_SPEED: "60"
+      SIM_EXPECTED_DIR: /expected
+    volumes:
+      - expected:/expected
+    depends_on:
+      app:
+        condition: service_healthy
+    restart: unless-stopped
+
+  test:
+    build:
+      context: .
+      target: test
+    profiles: ["test"]
+    environment:
+      DATABASE_URL: ecto://pigeon:pigeon@db/pigeon_test
+      APP_URL: http://app:4000
+      SIM_EXPECTED_DIR: /expected
+    volumes:
+      - expected:/expected
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  # Expected race results written by the simulator, read by `mix pigeon.verify`
+  expected:
