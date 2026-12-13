@@ -1,0 +1,49 @@
+# --- Elixir / Mix ---
+/_build/
+/deps/
+/cover/
+/doc/
+/.fetch
+erl_crash.dump
+*.ez
+# Mix release tarballs
+/pigeon-*.tar
+# Dialyzer PLTs
+/priv/plts/
+
+# --- Phoenix assets ---
+/priv/static/assets/
+/priv/static/cache_manifest.json
+/assets/node_modules/
+
+# --- Elixir language servers ---
+.elixir_ls/
+.lexical/
+.expert/
+.elixir-tools/
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+
+# --- Editors / IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# --- Logs ---
+*.log
+
+# --- Environment / secrets ---
+.env
+.env.*
+!.env.example
+
+# --- Claude Code local settings ---
+.claude/settings.local.json
+
+# --- Local runtime artifacts ---
+# Simulator expected results (docs/INFRA.md)
+/tmp/
+docker-compose.override.yml
