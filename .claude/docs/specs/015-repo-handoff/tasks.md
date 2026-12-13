@@ -1,6 +1,6 @@
 # 015 — Задачі
 
-- [x] 015-01 `CLAUDE.md`: стек, команди, правила, посилання на specs і `usage_rules`
+- [x] 015-01 `AGENTS.md` (єдиний файл інструкцій для агентів): стек, команди, правила, посилання на specs і `usage_rules`
 - [x] 015-02 `.claude/docs/ASSUMPTIONS.md`: зібрати з ARCH §8 і specs
 - [x] 015-03 `.claude/docs/DECISIONS.md`: ключові рішення з обґрунтуванням
 - [x] 015-04 `.claude/docs/AI.md`: процес роботи з агентами

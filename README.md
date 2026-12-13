@@ -57,7 +57,7 @@ curl localhost:4000/races/R1/results
 | [AI.md](.claude/docs/AI.md) | Як працювали з AI-агентами |
 | [TODO.md](.claude/docs/TODO.md) | Чого не зроблено |
 | [specs/](.claude/docs/specs/README.md) | Фічі: `spec.md` (що), `plan.md` (як), `tasks.md` (чекбокси) |
-| [CLAUDE.md](CLAUDE.md), [AGENTS.md](AGENTS.md) | Інструкції для агентів |
+| [AGENTS.md](AGENTS.md) | Інструкції для агентів: правила проєкту, команди, правила Phoenix/Elixir |
 | [.claude/skills/](.claude/skills) | Skills фінальних перевірок: якість, безпека, критерії приймання, e2e QA |
 
 ## Структура коду
