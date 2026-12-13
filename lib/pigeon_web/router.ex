@@ -1,0 +1,30 @@
+defmodule PigeonWeb.Router do
+  use PigeonWeb, :router
+
+  pipeline :browser do
+    plug :accepts, ["html"]
+    plug :fetch_session
+    plug :fetch_live_flash
+    plug :put_root_layout, html: {PigeonWeb.Layouts, :root}
+    plug :protect_from_forgery
+    plug :put_secure_browser_headers
+  end
+
+  pipeline :api do
+    plug :accepts, ["json"]
+  end
+
+  # Protocol API (see .claude/docs/IDEA.md)
+  scope "/", PigeonWeb do
+    pipe_through :api
+
+    get "/health", HealthController, :show
+  end
+
+  scope "/", PigeonWeb do
+    pipe_through :browser
+
+    get "/", Redirect, to: "/ui/races"
+    get "/ui", Redirect, to: "/ui/races"
+  end
+end
