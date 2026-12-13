@@ -52,6 +52,12 @@ defmodule PigeonWeb.Layouts do
         >
           Таймери
         </.link>
+        <.link
+          navigate={~p"/ui/birds"}
+          class={["hover:underline", @active == :birds && "text-primary font-medium"]}
+        >
+          Птахи
+        </.link>
         <span class="flex-1"></span>
         <.theme_toggle />
       </nav>

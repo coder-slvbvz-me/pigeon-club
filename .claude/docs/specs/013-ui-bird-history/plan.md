@@ -10,3 +10,8 @@
 
 ## Файли
 `lib/pigeon/stats.ex`, `lib/pigeon_web/live/{bird_index_live,bird_show_live}.ex`.
+
+## Як реалізовано
+- Замість `Pigeon.Stats` — чистий `Pigeon.Scoring.Birds` (агрегує готові `Scoring.Result`) і завантажувач `Pigeon.Club.Birds`. Ідентичність птаха — `Rings.root/2` (перше кільце).
+- «Надійність» рахується від *оцінюваних* стартів: старти з `:unverified_clock` і `:no_distance` виключено з чисельника й знаменника.
+- Тест знайшов помилку: сортування `Decimal` через `sort_by` з кортежем порівнює структури, а не числа; тепер явний компаратор з `Decimal.compare/2`.

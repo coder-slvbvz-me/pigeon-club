@@ -26,6 +26,12 @@ defmodule PigeonWeb.ResultBreakdown do
     ~H"""
     <div class="space-y-3 py-3 text-sm" id={"breakdown-#{@bird.ring}"}>
       <dl class="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+        <dt class="opacity-70">Птах</dt>
+        <dd>
+          <.link navigate={~p"/ui/birds/#{@bird.ring}"} class="text-primary hover:underline">
+            історія сезону
+          </.link>
+        </dd>
         <dt class="opacity-70">Голубʼятня</dt>
         <dd>{@bird.loft_id}</dd>
         <dt class="opacity-70">Відстань</dt>

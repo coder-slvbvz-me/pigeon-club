@@ -79,6 +79,25 @@ defmodule Pigeon.Scoring.Rings do
   def chain(_graph, entry, entry), do: [entry]
   def chain(graph, ring, entry), do: [ring | chain(graph, hd(Map.fetch!(graph, ring)), entry)]
 
+  @doc """
+  The bird's first ring: follows replacements back (`new -> old`) as long as
+  there is exactly one old ring. One bird keeps one identity across races
+  even when it was entered with its new ring later (spec 013). On a branch
+  or a cycle it stops at the last unambiguous ring.
+  """
+  @spec root(graph(), String.t()) :: String.t()
+  def root(graph, ring), do: root(graph, ring, MapSet.new([ring]))
+
+  defp root(graph, ring, seen) do
+    case Map.get(graph, ring, []) do
+      [old] ->
+        if MapSet.member?(seen, old), do: ring, else: root(graph, old, MapSet.put(seen, old))
+
+      _ ->
+        ring
+    end
+  end
+
   @doc "Anomalies in the replacement graph: `{:branching, old_ring, [new_ring]}`."
   @spec anomalies([map()]) :: [tuple()]
   def anomalies(replacements) do
