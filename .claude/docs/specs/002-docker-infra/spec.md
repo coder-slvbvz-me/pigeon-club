@@ -20,12 +20,12 @@
 8. Жодних зовнішніх ключів, `.env` не потрібен; `SECRET_KEY_BASE` — фіксоване несекретне значення в compose.
 
 ## Критерії приймання
-- [ ] `docker compose up --build` з чистого клону → `app` healthy, http://localhost:4000/ui відкривається.
-- [ ] Після `down` і `up` раніше прийняті події на місці.
-- [ ] `docker compose down -v` повністю очищає дані.
-- [ ] `docker compose run --rm test` проганяє `mix test`.
-- [ ] Збирається на arm64 (Apple Silicon); `docker buildx build --platform linux/amd64,linux/arm64 .` завершується успішно.
-- [ ] Повторна збірка без змін коду використовує кеш шару залежностей.
+- [x] `docker compose up --build` з чистого клону → `app` healthy, http://localhost:4000/ui відкривається.
+- [x] Після `down` і `up` раніше прийняті події на місці.
+- [x] `docker compose down -v` повністю очищає дані.
+- [x] `docker compose run --rm test` проганяє `mix test`.
+- [x] Збирається на arm64 (Apple Silicon); `docker buildx build --platform linux/amd64,linux/arm64 .` завершується успішно.
+- [x] Повторна збірка без змін коду використовує кеш шару залежностей.
 
 ## Тести
 - Покривається `scripts/smoke.sh` (009).

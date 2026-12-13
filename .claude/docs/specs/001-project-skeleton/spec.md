@@ -18,10 +18,10 @@
 6. Версії Elixir/OTP зафіксовані в `.tool-versions`.
 
 ## Критерії приймання
-- [ ] `mix compile --warnings-as-errors` проходить.
-- [ ] `mix test` зелений (включно з тестом на `/health`).
-- [ ] `mix format --check-formatted` проходить.
-- [ ] `GET /` → редирект на `/ui`.
+- [x] `mix compile --warnings-as-errors` проходить.
+- [x] `mix test` зелений (включно з тестом на `/health`).
+- [x] `mix format --check-formatted` проходить.
+- [x] `GET /` → редирект на `/ui`.
 
 ## Тести
 - `HealthControllerTest`: 200 і тіло.

@@ -16,9 +16,9 @@
 5. `scripts/smoke.sh` за INFRA §6: clone → up → health → POST/GET → down/up (persistence) → test → down -v.
 
 ## Критерії приймання
-- [ ] Усі сценарії зелені в `docker compose run --rm test`.
-- [ ] `scripts/smoke.sh` проходить на чистому клоні.
-- [ ] `docker compose run --rm test mix pigeon.verify` проходить, коли симулятор відпрацював хоча б одні перегони.
+- [x] Усі сценарії зелені в `docker compose run --rm test`.
+- [x] `scripts/smoke.sh` проходить на чистому клоні.
+- [x] `docker compose run --rm test mix pigeon.verify` проходить, коли симулятор відпрацював хоча б одні перегони.
 
 ## Тести
 - Самі сценарії — тести; `smoke.sh` — ручний/CI запуск.
