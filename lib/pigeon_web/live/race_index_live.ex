@@ -91,7 +91,7 @@ defmodule PigeonWeb.RaceIndexLive do
       Grid.col(:unverified, "Не підтверджено", type: :badge, width: 180),
       Grid.col(:anomalies, "Аномалії", type: :badge, width: 120),
       Grid.col(:leader, "Переможець", type: :ring, width: 170),
-      Grid.col(:speed, "Швидкість переможця", type: :num, width: 190)
+      Grid.col(:speed, "Швидкість", type: :num, width: 150, tip: "Швидкість переможця")
     ]
   end
 
