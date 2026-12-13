@@ -30,6 +30,7 @@
 | 013 | [ui-bird-history](013-ui-bird-history/spec.md) | P2 | 007, 010 |
 | 014 | [ui-event-journal](014-ui-event-journal/spec.md) | P2 | 004, 010 |
 | 015 | [repo-handoff](015-repo-handoff/spec.md) | P0 | усі P0 |
+| 016 | [ui-data-grid](016-ui-data-grid/spec.md) | P1 | 010–014 |
 
 ## Шаблон `spec.md`
 
