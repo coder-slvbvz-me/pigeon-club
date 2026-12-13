@@ -120,4 +120,89 @@ defmodule PigeonWeb.RaceLiveTest do
     render(view)
     render(view)
   end
+
+  describe "result breakdown (spec 011)" do
+    setup do
+      ingest!(@race)
+      ingest!(arrival("T2", 1, "UA-2", "2026-06-01T08:20:00Z"))
+      ingest!(arrival("T2", 2, "UA-2", "2026-06-01T08:40:00Z"))
+
+      ingest!(%{
+        "type" => "power_on",
+        "timer_id" => "T1",
+        "seq" => 1,
+        "clock" => "2000-01-01T00:00:00Z"
+      })
+
+      ingest!(arrival("T1", 2, "UA-901", "2000-01-01T02:00:00Z"))
+
+      ingest!(%{
+        "type" => "clock_check",
+        "timer_id" => "T1",
+        "seq" => 3,
+        "clock" => "2000-01-01T03:00:00Z",
+        "true_time" => "2026-06-01T10:00:00Z"
+      })
+
+      ingest!(%{"type" => "ring_replaced", "old_ring" => "UA-1", "new_ring" => "UA-901"})
+
+      ingest!(%{
+        "type" => "power_on",
+        "timer_id" => "T3",
+        "seq" => 1,
+        "clock" => "2000-01-01T00:00:00Z"
+      })
+
+      ingest!(arrival("T3", 2, "UA-3", "2000-01-01T01:00:00Z"))
+      :ok
+    end
+
+    defp open(view, section, ring) do
+      view |> element("##{section} #ring-#{ring} button") |> render_click()
+      view |> element("#breakdown-#{ring}") |> render()
+    end
+
+    test "is closed until asked for", %{conn: conn} do
+      {:ok, view, _} = live(conn, ~p"/ui/races/R1")
+      refute has_element?(view, "[id^=breakdown-]")
+
+      open(view, "results", "UA-2")
+      assert has_element?(view, "#breakdown-UA-2")
+
+      view |> element("#results #ring-UA-2 button") |> render_click()
+      refute has_element?(view, "#breakdown-UA-2")
+    end
+
+    test "exact arrival: counted, repeat explained, speed formula", %{conn: conn} do
+      {:ok, view, _} = live(conn, ~p"/ui/races/R1")
+      html = open(view, "results", "UA-2")
+
+      assert view |> element("#arrival-T2-1") |> render() =~ "зараховано"
+      assert view |> element("#arrival-T2-2") |> render() =~ "повторний захід"
+      assert html =~ "100 000 м ÷ (4 800 с ÷ 60) ="
+      assert view |> element("#formula-UA-2") |> render() =~ "1 250,00 м/хв"
+    end
+
+    test "corrected clock and replaced ring: power_on, clock_check and offset", %{conn: conn} do
+      {:ok, view, _} = live(conn, ~p"/ui/races/R1")
+      open(view, "results", "UA-1")
+      row = view |> element("#arrival-T1-2") |> render()
+
+      assert row =~ "UA-901 → UA-1"
+      assert row =~ "power_on #1"
+      assert row =~ "clock_check #3"
+      assert row =~ "поправка + "
+      assert row =~ "≈ 01.06.2026 12:00:00"
+      assert view |> element("#formula-UA-1") |> render() =~ "120 000 м ÷ (7 200 с ÷ 60) ="
+    end
+
+    test "unverified clock: the reason is visible", %{conn: conn} do
+      {:ok, view, _} = live(conn, ~p"/ui/races/R1")
+      html = open(view, "unranked", "UA-3")
+
+      assert view |> element("#arrival-T3-2") |> render() =~ "звірки ще немає"
+      assert html =~ "годинник таймера ще не звірили"
+      refute html =~ "Швидкість ="
+    end
+  end
 end

@@ -21,6 +21,25 @@ defmodule PigeonWeb.Format do
     number(Decimal.to_string(km, :normal), 1) <> " км"
   end
 
+  @doc "`120 000` — an integer with thousands separators."
+  def integer(n) when is_integer(n),
+    do: n |> Integer.to_string() |> number(0) |> String.trim_trailing(",")
+
+  @doc "`7 200` or `7 200,5` — seconds of a duration given in microseconds."
+  def seconds(microseconds) when is_integer(microseconds) do
+    string =
+      microseconds |> Decimal.div(1_000_000) |> Decimal.normalize() |> Decimal.to_string(:normal)
+
+    string |> number(decimals(string)) |> String.trim_trailing(",")
+  end
+
+  defp decimals(string) do
+    case String.split(string, ".") do
+      [_, frac] -> String.length(frac)
+      _ -> 0
+    end
+  end
+
   @doc "`2 год 14 хв 05 с`"
   def duration(nil), do: "—"
 

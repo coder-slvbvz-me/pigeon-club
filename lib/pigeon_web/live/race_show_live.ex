@@ -3,7 +3,7 @@ defmodule PigeonWeb.RaceShowLive do
   use PigeonWeb, :live_view
 
   alias Pigeon.Ingest.Notify
-  alias PigeonWeb.Format
+  alias PigeonWeb.{Format, ResultBreakdown}
 
   @impl true
   def mount(%{"race_id" => race_id}, _session, socket) do
@@ -12,7 +12,7 @@ defmodule PigeonWeb.RaceShowLive do
 
     {:ok,
      socket
-     |> assign(race_id: race_id, page_title: race_id, refresh_queued: false)
+     |> assign(race_id: race_id, page_title: race_id, refresh_queued: false, open: MapSet.new())
      |> load()}
   end
 
@@ -27,6 +27,16 @@ defmodule PigeonWeb.RaceShowLive do
 
   def handle_info(:refresh, socket),
     do: {:noreply, socket |> assign(refresh_queued: false) |> load()}
+
+  @impl true
+  def handle_event("toggle", %{"ring" => ring}, socket) do
+    open = socket.assigns.open
+
+    open =
+      if MapSet.member?(open, ring), do: MapSet.delete(open, ring), else: MapSet.put(open, ring)
+
+    {:noreply, assign(socket, open: open)}
+  end
 
   defp load(socket) do
     assign(socket,
@@ -86,15 +96,14 @@ defmodule PigeonWeb.RaceShowLive do
               <th scope="col" class="py-2 pr-4">Статус</th>
             </tr>
           </thead>
-          <tbody>
+          <tbody :for={r <- @result.ranked}>
             <tr
-              :for={r <- @result.ranked}
               id={"ring-#{r.ring}"}
               class="border-b border-base-200 even:bg-base-200/40 hover:bg-base-200"
             >
               <td class="py-2 pr-4 text-right tabular-nums">{r.place}</td>
               <td class="py-2 pr-4 font-mono">
-                {r.ring}
+                <.toggle ring={r.ring} open={MapSet.member?(@open, r.ring)} />
                 <span :if={r.arrival.ring != r.ring} class="text-sm opacity-80">
                   → {r.arrival.ring} (замінено)
                 </span>
@@ -110,6 +119,11 @@ defmodule PigeonWeb.RaceShowLive do
               <td class="py-2 pr-4 text-right tabular-nums font-medium">{Format.speed(r.speed)}</td>
               <td class="py-2 pr-4">
                 <.status status={r.arrival.clock_status} title={corrected_title(r.arrival)} />
+              </td>
+            </tr>
+            <tr :if={MapSet.member?(@open, r.ring)} class="bg-base-200/30">
+              <td colspan="8" class="px-4">
+                <ResultBreakdown.breakdown bird={r} release_at={@result.release_at} />
               </td>
             </tr>
           </tbody>
@@ -128,12 +142,19 @@ defmodule PigeonWeb.RaceShowLive do
               <th scope="col" class="py-2 pr-4">Причина</th>
             </tr>
           </thead>
-          <tbody>
-            <tr :for={u <- @result.unranked} id={"ring-#{u.ring}"} class="border-b border-base-200">
-              <td class="py-2 pr-4 font-mono">{u.ring}</td>
+          <tbody :for={u <- @result.unranked}>
+            <tr id={"ring-#{u.ring}"} class="border-b border-base-200">
+              <td class="py-2 pr-4 font-mono">
+                <.toggle ring={u.ring} open={MapSet.member?(@open, u.ring)} />
+              </td>
               <td class="py-2 pr-4">{u.loft_id}</td>
               <td class="py-2 pr-4"><.status status={u.reason} /></td>
               <td class="py-2 pr-4 text-sm">{reason_text(u.reason)}</td>
+            </tr>
+            <tr :if={MapSet.member?(@open, u.ring)} class="bg-base-200/30">
+              <td colspan="4" class="px-4">
+                <ResultBreakdown.breakdown bird={u} release_at={@result.release_at} />
+              </td>
             </tr>
           </tbody>
         </table>
@@ -154,6 +175,25 @@ defmodule PigeonWeb.RaceShowLive do
         </ul>
       </section>
     </Layouts.app>
+    """
+  end
+
+  attr :ring, :string, required: true
+  attr :open, :boolean, required: true
+
+  defp toggle(assigns) do
+    ~H"""
+    <button
+      type="button"
+      phx-click="toggle"
+      phx-value-ring={@ring}
+      aria-expanded={to_string(@open)}
+      aria-controls={"breakdown-#{@ring}"}
+      title="Звідки цей результат"
+      class="text-primary hover:underline"
+    >
+      <span aria-hidden="true">{if @open, do: "▾", else: "▸"}</span> {@ring}
+    </button>
     """
   end
 

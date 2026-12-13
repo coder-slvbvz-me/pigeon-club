@@ -185,10 +185,54 @@ defmodule Pigeon.ScoringTest do
     assert ranked.flight_us == 2 * 3600 * 1_000_000
     assert ranked.arrival.seq == 2
 
-    assert Enum.map(ranked.arrivals, &{&1.seq, &1.counted?, &1.position}) == [
-             {1, false, :before},
-             {2, true, :after}
+    assert Enum.map(ranked.arrivals, &{&1.seq, &1.counted?, &1.position, &1.note}) == [
+             {1, false, :before, :before_release},
+             {2, true, :after, :counted}
            ]
+  end
+
+  test "every arrival of a ranked bird is explained, with the clock correction" do
+    b =
+      bundle(
+        events: [
+          arrival("T1", 1, "UA-1", t("06:00")),
+          arrival("T1", 2, "UA-1", t("09:00")),
+          arrival("T1", 3, "UA-1", t("09:10")),
+          power_on("T2", 1, reset("00:00")),
+          arrival("T2", 2, "UA-2", reset("01:00")),
+          check("T2", 3, reset("02:00"), t("09:00")),
+          power_on("T2", 4, reset("00:00")),
+          arrival("T2", 5, "UA-2", reset("00:10"))
+        ]
+      )
+
+    by_ring = Map.new(Scoring.results(b).ranked, &{&1.ring, &1})
+
+    assert Enum.map(by_ring["UA-1"].arrivals, & &1.note) == [:before_release, :counted, :repeat]
+
+    assert [
+             %{note: :counted, clock_status: :corrected, power_on_seq: 1, check_seq: 3},
+             %{note: :repeat, clock_status: :unverified, power_on_seq: 4, check_seq: nil}
+           ] = by_ring["UA-2"].arrivals
+
+    assert by_ring["UA-2"].arrival.true_time == t("08:00")
+  end
+
+  test "an unranked bird's arrivals say why it is unranked" do
+    b =
+      bundle(
+        events: [
+          power_on("T1", 1, reset("00:00")),
+          arrival("T1", 2, "UA-1", reset("00:10")),
+          power_on("T1", 3, reset("00:00")),
+          check("T1", 4, reset("00:00"), t("09:00")),
+          arrival("T1", 5, "UA-1", reset("00:30"))
+        ]
+      )
+
+    [ua1] = Enum.filter(Scoring.results(b).unranked, &(&1.ring == "UA-1"))
+    assert ua1.reason == :unverified_clock
+    assert Enum.map(ua1.arrivals, &{&1.seq, &1.note}) == [{2, :unknown_time}, {5, :not_first}]
   end
 
   property "order and duplicates of events and replacements do not change results" do

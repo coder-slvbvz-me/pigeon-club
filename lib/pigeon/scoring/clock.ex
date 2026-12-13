@@ -27,7 +27,9 @@ defmodule Pigeon.Scoring.Clock do
           true_time: DateTime.t() | nil,
           status: status(),
           segment: non_neg_integer(),
-          offset_us: integer() | nil
+          offset_us: integer() | nil,
+          power_on_seq: non_neg_integer() | nil,
+          check_seq: non_neg_integer() | nil
         }
 
   @doc "Maps every event's `seq` to its true time and how it was obtained."
@@ -35,6 +37,7 @@ defmodule Pigeon.Scoring.Clock do
   def resolve(events) do
     for {index, segment} <- segments(events),
         {offset, status} = segment_offset(index, segment),
+        {check} = {List.first(checks(segment))},
         event <- segment,
         into: %{} do
       {event.seq,
@@ -42,7 +45,9 @@ defmodule Pigeon.Scoring.Clock do
          true_time: offset && DateTime.add(event.clock, offset, :microsecond),
          status: status,
          segment: index,
-         offset_us: offset
+         offset_us: offset,
+         power_on_seq: if(index > 0, do: hd(segment).seq),
+         check_seq: if(index > 0 and check, do: check.seq)
        }}
     end
   end

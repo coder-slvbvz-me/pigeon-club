@@ -50,9 +50,15 @@ defmodule Pigeon.Scoring do
           true_time: clock.true_time,
           clock_status: clock.status,
           offset_us: clock.offset_us,
+          power_on_seq: clock.power_on_seq,
+          check_seq: clock.check_seq,
           position: position(clock.true_time, a, known[a.timer_id], release),
           entry: Rings.resolve_entry(graph, a.ring, entered)
         }
+      end)
+      |> Enum.map(fn
+        %{entry: {:ok, entry}} = a -> Map.put(a, :ring_chain, Rings.chain(graph, a.ring, entry))
+        a -> Map.put(a, :ring_chain, [a.ring])
       end)
 
     {matched, unmatched} = Enum.split_with(arrivals, &match?({:ok, _}, &1.entry))
@@ -107,7 +113,14 @@ defmodule Pigeon.Scoring do
   # -- per bird ---------------------------------------------------------------
 
   defp outcome(ring, loft_id, distance, release, arrivals) do
-    base = %{ring: ring, loft_id: loft_id, distance_m: distance, arrivals: arrivals}
+    arrivals = Enum.sort_by(arrivals, &{&1.timer_id, &1.seq})
+
+    base = %{
+      ring: ring,
+      loft_id: loft_id,
+      distance_m: distance,
+      arrivals: annotate(arrivals, nil)
+    }
 
     case first_after_release(arrivals) do
       _ when is_nil(distance) ->
@@ -127,9 +140,34 @@ defmodule Pigeon.Scoring do
           arrival: arrival,
           flight_us: flight_us,
           speed: speed(distance, flight_us),
-          arrivals: Enum.map(arrivals, &Map.put(&1, :counted?, same?(&1, arrival)))
+          arrivals: annotate(arrivals, arrival)
         })
     end
+  end
+
+  # Explains every arrival of a bird:
+  #   :counted        — the first arrival after the release, used for the speed
+  #   :before_release — before (or at) the release
+  #   :repeat         — after the counted one (a counted arrival is always the
+  #                     first one possible, so every other is later)
+  #   :unknown_time   — power cut without a clock check: time unknown
+  #   :not_first      — known time after the release, but an arrival with an
+  #                     unknown time may have been earlier
+  defp annotate(arrivals, counted) do
+    Enum.map(arrivals, fn a ->
+      counted? = counted != nil and same?(a, counted)
+
+      note =
+        cond do
+          counted? -> :counted
+          a.position == :before -> :before_release
+          counted != nil -> :repeat
+          a.clock_status == :unverified -> :unknown_time
+          true -> :not_first
+        end
+
+      Map.merge(a, %{counted?: counted?, note: note})
+    end)
   end
 
   # Per timer, walk arrivals in seq order and skip the ones certainly before

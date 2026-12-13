@@ -51,4 +51,10 @@ defmodule Pigeon.Scoring.RingsTest do
       assert Rings.resolve(graph, "E", entered) == {:ok, "D"}
     end
   end
+
+  test "chain lists every ring from the arrival back to the entry" do
+    graph = Rings.build([%{old_ring: "A", new_ring: "B"}, %{old_ring: "B", new_ring: "C"}])
+    assert Rings.chain(graph, "C", "A") == ["C", "B", "A"]
+    assert Rings.chain(graph, "A", "A") == ["A"]
+  end
 end

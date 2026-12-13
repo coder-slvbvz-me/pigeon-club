@@ -70,6 +70,15 @@ defmodule Pigeon.Scoring.Rings do
     end
   end
 
+  @doc """
+  The rings from `ring` back to the entered ring `entry`, both included:
+  `["UA-902", "UA-901", "UA-1"]`. Call only after `resolve_entry/3` returned
+  `{:ok, entry}`.
+  """
+  @spec chain(graph(), String.t(), String.t()) :: [String.t()]
+  def chain(_graph, entry, entry), do: [entry]
+  def chain(graph, ring, entry), do: [ring | chain(graph, hd(Map.fetch!(graph, ring)), entry)]
+
   @doc "Anomalies in the replacement graph: `{:branching, old_ring, [new_ring]}`."
   @spec anomalies([map()]) :: [tuple()]
   def anomalies(replacements) do

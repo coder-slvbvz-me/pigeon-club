@@ -9,7 +9,15 @@ defmodule Pigeon.Scoring.ClockTest do
     events = [arrival("T1", 1, "A", t("08:00")), arrival("T1", 2, "B", t("09:00"))]
     r = Clock.resolve(events)
 
-    assert r[1] == %{true_time: t("08:00"), status: :exact, segment: 0, offset_us: 0}
+    assert r[1] == %{
+             true_time: t("08:00"),
+             status: :exact,
+             segment: 0,
+             offset_us: 0,
+             power_on_seq: nil,
+             check_seq: nil
+           }
+
     assert r[2].true_time == t("09:00")
     assert Clock.anomalies(events) == []
   end
@@ -27,8 +35,14 @@ defmodule Pigeon.Scoring.ClockTest do
     r = Clock.resolve(events)
     assert r[1].status == :exact
 
-    assert Map.take(r[3], [:true_time, :status, :segment]) ==
-             %{true_time: t("10:00"), status: :corrected, segment: 1}
+    assert Map.take(r[3], [:true_time, :status, :segment, :power_on_seq, :check_seq]) ==
+             %{
+               true_time: t("10:00"),
+               status: :corrected,
+               segment: 1,
+               power_on_seq: 2,
+               check_seq: 4
+             }
 
     assert r[5].true_time == t("10:45")
     assert Clock.anomalies(events) == []
@@ -38,7 +52,15 @@ defmodule Pigeon.Scoring.ClockTest do
     events = [power_on("T1", 1, reset("00:00")), arrival("T1", 2, "A", reset("01:00"))]
     r = Clock.resolve(events)
 
-    assert r[2] == %{true_time: nil, status: :unverified, segment: 1, offset_us: nil}
+    assert r[2] == %{
+             true_time: nil,
+             status: :unverified,
+             segment: 1,
+             offset_us: nil,
+             power_on_seq: 1,
+             check_seq: nil
+           }
+
     assert Clock.anomalies(events) == [{:unverified_segment, 1, 1}]
   end
 
