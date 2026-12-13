@@ -120,4 +120,20 @@ defmodule Pigeon.Ingest.ValidateTest do
     assert {:error, ["new_ring must differ from old_ring"]} =
              Validate.validate(%{"type" => "ring_replaced", "old_ring" => "A", "new_ring" => "A"})
   end
+
+  test "errors echo request values only briefly" do
+    {:error, [msg]} = Validate.validate(%{"type" => String.duplicate("x", 100_000)})
+    assert byte_size(msg) < 200
+
+    lofts = Map.new(1..20, &{"L#{&1}", -1})
+    {:error, [msg]} = Validate.validate(%{@race | "distances_m" => lofts})
+    assert msg =~ "and 15 more"
+  end
+
+  test "distances_m is limited like entries" do
+    lofts = Map.new(1..10_001, &{"L#{&1}", 1000})
+
+    assert {:error, ["distances_m has more than 10000 lofts"]} =
+             Validate.validate(%{@race | "distances_m" => lofts})
+  end
 end

@@ -2,6 +2,7 @@ import Config
 
 config :ash,
   policies: [show_policy_breakdowns?: true],
+  # generated, local dev/test only, not a secret
   keyset_signing_secret: "EtjwsGkgMT8pA2YyCkEKm9hYRj/OYqDI8VIHRIaFSfs",
   disable_async?: true
 
@@ -24,6 +25,7 @@ config :pigeon, Pigeon.Repo,
 # you can enable the server option below.
 config :pigeon, PigeonWeb.Endpoint,
   http: [ip: {127, 0, 0, 1}, port: 4002],
+  # generated, local dev/test only, not a secret
   secret_key_base: "Rl3B0gjEtJK09oGHFFIdYl6sAcdq2/vFqsOqyf2Mg5AccvPwfQaEh2+UYo+tJHtn",
   server: false
 

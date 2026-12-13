@@ -40,7 +40,7 @@ services:
       SECRET_KEY_BASE: local-dev-only-not-a-secret-...   # ≥ 64 символи
       PHX_HOST: localhost
       PORT: "4000"
-    ports: ["4000:4000"]
+    ports: ["127.0.0.1:4000:4000"]   # лише ця машина: логіну немає
     depends_on:
       db: { condition: service_healthy }
     healthcheck:

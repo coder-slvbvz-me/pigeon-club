@@ -68,6 +68,9 @@ defmodule Pigeon.Simulator.Runner do
 
   defp write_expected(_season, nil), do: :ok
 
+  # `dir` comes from the operator (SIM_EXPECTED_DIR) and file names are race
+  # ids the simulator generated itself, never request data.
+  # sobelow_skip ["Traversal.FileModule"]
   defp write_expected(season, dir) do
     File.mkdir_p!(dir)
 

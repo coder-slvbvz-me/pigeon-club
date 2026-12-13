@@ -2,6 +2,7 @@ import Config
 
 config :ash,
   policies: [show_policy_breakdowns?: true],
+  # generated, local dev/test only, not a secret
   keyset_signing_secret: "b/JhBWDheiYCMYwewNITaaDB10tDGwFy+bC+1KRCckA"
 
 # Configure your database
@@ -29,6 +30,7 @@ config :pigeon, PigeonWeb.Endpoint,
   check_origin: false,
   code_reloader: true,
   debug_errors: true,
+  # generated, local dev/test only, not a secret
   secret_key_base: "XG4EjUxsgKfdgc6CFxwpU0SJYB+7u/UJUr3Rhd9PeBklMHpqwHNPoLGm7XjHWcGt",
   watchers: [
     esbuild: {Esbuild, :install_and_run, [:pigeon, ~w(--sourcemap=inline --watch)]},

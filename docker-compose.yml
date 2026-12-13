@@ -5,6 +5,7 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: pigeon
+      # Local-only value, not a secret: the database is not published outside compose.
       POSTGRES_PASSWORD: pigeon
       POSTGRES_DB: pigeon
     volumes:
@@ -27,7 +28,8 @@ services:
       PHX_HOST: localhost
       PORT: "4000"
     ports:
-      - "4000:4000"
+      # Only this machine: there is no login, so the LAN must not post events.
+      - "127.0.0.1:4000:4000"
     depends_on:
       db:
         condition: service_healthy

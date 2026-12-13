@@ -26,7 +26,7 @@ defmodule Pigeon.Ingest.Validate do
   end
 
   def validate(%{"type" => type}) when is_binary(type),
-    do: {:error, ["unknown type #{inspect(type)}, expected one of: #{Enum.join(@types, ", ")}"]}
+    do: {:error, ["unknown type #{shown(type)}, expected one of: #{Enum.join(@types, ", ")}"]}
 
   def validate(event) when is_map(event), do: {:error, ["type is required"]}
   def validate(_), do: {:error, ["event must be a JSON object"]}
@@ -142,6 +142,9 @@ defmodule Pigeon.Ingest.Validate do
 
   defp distances({attrs, errors}, e) do
     case Map.get(e, "distances_m") do
+      m when is_map(m) and map_size(m) > @max_entries ->
+        {attrs, ["distances_m has more than #{@max_entries} lofts" | errors]}
+
       m when is_map(m) and map_size(m) > 0 ->
         bad =
           m
@@ -150,12 +153,7 @@ defmodule Pigeon.Ingest.Validate do
 
         if bad == [],
           do: {Map.put(attrs, :distances_m, m), errors},
-          else:
-            {attrs,
-             [
-               "distances_m must map loft_id to a positive number of metres (bad: #{Enum.join(bad, ", ")})"
-               | errors
-             ]}
+          else: {attrs, [bad_distances(bad) | errors]}
 
       nil ->
         {attrs, ["distances_m is required" | errors]}
@@ -170,6 +168,19 @@ defmodule Pigeon.Ingest.Validate do
       {:ok, parsed} -> {Map.put(attrs, :entries, parsed), errors}
       {:error, message} -> {attrs, [message | errors]}
     end
+  end
+
+  defp bad_distances(bad) do
+    shown = bad |> Enum.take(5) |> Enum.map_join(", ", &shown/1)
+    more = if length(bad) > 5, do: " and #{length(bad) - 5} more", else: ""
+    "distances_m must map loft_id to a positive number of metres (bad: #{shown}#{more})"
+  end
+
+  # Values from the request are echoed in errors at most this long, so a
+  # large invalid event does not make a large response.
+  defp shown(value) do
+    text = inspect(value, printable_limit: 64, limit: 5)
+    if byte_size(text) > 80, do: binary_part(text, 0, 77) <> "...", else: text
   end
 
   defp parse_entries(nil), do: {:error, "entries is required"}

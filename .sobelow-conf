@@ -1,0 +1,22 @@
+[
+  verbose: false,
+  private: false,
+  skip: true,
+  router: "lib/pigeon_web/router.ex",
+  exit: "low",
+  format: "txt",
+  out: "",
+  threshold: "low",
+  ignore: [
+    # Local HTTP on purpose: the brief asks for a local app; the simulator
+    # talks to http://app:4000 inside compose (INFRA.md).
+    "Config.HTTPS",
+    # CSP with a per-request nonce is set by the PigeonWeb.CSP plug in the
+    # :browser pipeline, which sobelow cannot see (checked by
+    # test/pigeon_web/security_headers_test.exs).
+    "Config.CSP"
+  ],
+  # Reviewed findings are marked in code with `# sobelow_skip` and a reason.
+  ignore_files: [],
+  version: false
+]
