@@ -45,7 +45,7 @@ services:
       PIGEON_ROLE: simulator
       APP_URL: http://app:4000
       SIM_SEED: "42"
-      SIM_SPEED: "60"
+      SIM_SPEED: "600"
       SIM_EXPECTED_DIR: /expected
     volumes:
       - expected:/expected

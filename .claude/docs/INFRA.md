@@ -54,11 +54,12 @@ services:
     command: ["/app/bin/pigeon", "eval", "Pigeon.Simulator.run()"]
     environment:
       APP_URL: http://app:4000
+      PIGEON_ROLE: simulator             # release без налаштувань БД/endpoint
       SIM_SEED: "42"
-      SIM_SPEED: "60"                    # 1 хв симуляції = 1 с реального часу
+      SIM_SPEED: "600"                   # 10 хв симуляції = 1 с; паузи > 2 хв пропускаються
       SIM_EXPECTED_DIR: /expected
     volumes:
-      - ./tmp/expected:/expected         # «правильні відповіді» для verify
+      - expected:/expected               # «правильні відповіді» для verify
     depends_on:
       app: { condition: service_healthy }
     restart: unless-stopped
@@ -75,11 +76,14 @@ services:
 
 volumes:
   pgdata:
+  expected:                              # спільний для simulator і test
 ```
 
 Примітки:
 - `app` публікує лише порт `4000`. Порт Postgres назовні не відкриваємо, щоб не конфліктувати з локальним Postgres рецензента.
 - Тестова БД `pigeon_test` живе в тому ж контейнері `db` і створюється `mix test` (alias `ecto.create`); робочі дані вона не чіпає.
+- `config/prod.exs` без `force_ssl`: застосунок працює лише локально по HTTP, а симулятор звертається до нього як `http://app:4000`.
+- Очікувані результати лежать в іменованому томі `expected`, спільному для `simulator` і `test`. Bind mount `./tmp/expected` відкинули: на Linux він створюється від root, а реліз працює від `nobody`.
 - Симулятор детермінований за `SIM_SEED`. Після рестарту він заново надсилає ті самі події — дублікати відсікає ідемпотентність, отже рестарт сам собою перевіряє, що вона працює.
 
 ## 3. Dockerfile
@@ -118,8 +122,11 @@ FROM ${RUNTIME_IMAGE} AS runtime
 | `POOL_SIZE` | app | `10` | Пул з'єднань з БД |
 | `APP_URL` | simulator | `http://app:4000` | Куди слати події |
 | `SIM_SEED` | simulator | `42` | Відтворюваний сезон |
-| `SIM_SPEED` | simulator | `60` | Прискорення часу |
-| `SIM_EXPECTED_DIR` | simulator | `/expected` | Куди писати очікувані результати |
+| `SIM_SPEED` | simulator | `600` | Скільки секунд симуляції за 1 реальну |
+| `SIM_MAX_GAP_S` | simulator | `120` | Довші паузи (тиждень між перегонами) пропускаються |
+| `SIM_SEASONS` | simulator | `0` (без кінця) | Кількість сезонів |
+| `SIM_EXPECTED_DIR` | simulator, test | `/expected` | Очікувані результати (пишуться в кінці кожного сезону) |
+| `PIGEON_ROLE` | simulator | `simulator` | Реліз без налаштувань БД/endpoint |
 
 Усе є в `docker-compose.yml`, тому файл `.env` для запуску не потрібен. Перевизначити значення можна через локальний `docker-compose.override.yml`; він у `.gitignore`.
 
