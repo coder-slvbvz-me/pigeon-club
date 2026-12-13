@@ -9,5 +9,5 @@
 - [x] 009-07 Сценарій: combined_chaos
 - [x] 009-08 `mix pigeon.verify` + змонтувати `/expected` у `test`
 - [x] 009-09 `scripts/smoke.sh`
-- [ ] 009-10 Прогнати `smoke.sh` на чистому клоні
-- [ ] 009-11 Коміт: «test: protocol scenarios and verification scripts»
+- [x] 009-10 Прогнати `smoke.sh` на чистому клоні
+- [x] 009-11 Коміт: «test: protocol scenarios and verification scripts»
