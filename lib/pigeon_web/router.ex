@@ -19,6 +19,7 @@ defmodule PigeonWeb.Router do
     pipe_through :api
 
     get "/health", HealthController, :show
+    post "/events", EventController, :create
   end
 
   scope "/", PigeonWeb do

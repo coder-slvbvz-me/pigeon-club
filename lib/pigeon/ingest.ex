@@ -1,0 +1,83 @@
+defmodule Pigeon.Ingest do
+  @moduledoc """
+  Accepts one protocol event (spec 004).
+
+  Order of work inside one transaction:
+
+    1. `RawEvent` with a unique idempotency key. A retried event collides
+       here: the transaction is rolled back and the event is reported as a
+       duplicate. Nothing else is written, so the first version wins.
+    2. The typed fact (`Race` + entries, `TimerEvent`, `RingReplacement`).
+
+  After commit, subscribers are notified through `Pigeon.Ingest.Notify`.
+  """
+  alias Pigeon.Club
+  alias Pigeon.Ingest.{Notify, Validate}
+  alias Pigeon.Repo
+
+  @type result :: {:ok, :accepted | :duplicate} | {:error, [String.t()]}
+
+  @spec ingest(map()) :: result()
+  def ingest(event) do
+    with {:ok, type, attrs} <- Validate.validate(event) do
+      key = idempotency_key(type, attrs)
+
+      case Repo.transaction(fn -> write(key, type, attrs, event) end) do
+        {:ok, :accepted} ->
+          Notify.broadcast(type, attrs)
+          {:ok, :accepted}
+
+        {:error, reason} ->
+          # Ash rolls the transaction back itself on any failed action.
+          # A unique violation on the raw event waits for the competing
+          # transaction, so if the key exists now this event is a duplicate
+          # (a retry or a concurrent copy).
+          if raw_event_exists?(key), do: {:ok, :duplicate}, else: rejected!(reason)
+      end
+    end
+  end
+
+  @doc "Key that identifies one protocol event across retries."
+  @spec idempotency_key(atom(), map()) :: String.t()
+  def idempotency_key(:race, %{race_id: id}), do: "race:" <> Jason.encode!([id])
+
+  def idempotency_key(:ring_replaced, %{old_ring: old, new_ring: new}),
+    do: "ring_replaced:" <> Jason.encode!([old, new])
+
+  def idempotency_key(_timer_event, %{timer_id: timer, seq: seq}),
+    do: "timer:" <> Jason.encode!([timer, seq])
+
+  defp write(key, type, attrs, event) do
+    raw = %{idempotency_key: key, type: Atom.to_string(type), payload: event}
+
+    with {:ok, _} <- Club.record_raw_event(raw),
+         {:ok, _} <- create(type, attrs) do
+      :accepted
+    else
+      {:error, error} -> Repo.rollback(error)
+    end
+  end
+
+  defp create(:race, attrs), do: Club.ingest_race(attrs)
+  defp create(:ring_replaced, attrs), do: Club.ingest_ring_replacement(attrs)
+  defp create(_timer_event, attrs), do: Club.ingest_timer_event(attrs)
+
+  defp raw_event_exists?(key) do
+    require Ash.Query
+
+    Pigeon.Club.RawEvent
+    |> Ash.Query.filter(idempotency_key == ^key)
+    |> Ash.exists?()
+  end
+
+  # Validation problems become a 422; anything else (database down, bug)
+  # is raised and answered with a 5xx, so the sender retries.
+  defp rejected!(reason) do
+    errors = if is_struct(reason, Ash.Changeset), do: reason.errors, else: reason
+
+    case Ash.Error.to_error_class(errors) do
+      %Ash.Error.Invalid{errors: errors} -> {:error, Enum.map(errors, &Exception.message/1)}
+      error -> raise error
+    end
+  end
+end

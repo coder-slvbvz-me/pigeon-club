@@ -10,6 +10,6 @@
 - [x] 002-08 `docker-compose.yml`: `simulator` (той самий образ)
 - [x] 002-09 `docker-compose.yml`: `test` (profile, окремий target або deps для test)
 - [x] 002-10 Перевірка: `up --build` → `/ui` відкривається
-- [ ] 002-11 Перевірка persistence: `down` → `up` → дані на місці
+- [x] 002-11 Перевірка persistence: `down` → `up` → дані на місці
 - [ ] 002-12 Перевірка `docker buildx build --platform linux/amd64,linux/arm64 .`
 - [x] 002-13 Коміт: «build: docker compose with app, db, simulator»
