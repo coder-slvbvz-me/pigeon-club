@@ -677,8 +677,17 @@ html:not([data-sidebar="collapsed"]) .sidebar :is(.nav-item, .brand, .live, .col
 }
 .dg-count { font-size: 13px; color: var(--slate); font-variant-numeric: tabular-nums; padding-right: 4px; }
 
-.dg-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px 0; }
-.dg-chips[hidden] { display: none; }
+.dg-chips {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.dg-chips::-webkit-scrollbar { display: none; }
+.dg-chips > * { flex: none; }
 .dg-chip {
   display: inline-flex;
   align-items: center;

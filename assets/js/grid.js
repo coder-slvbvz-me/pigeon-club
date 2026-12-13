@@ -316,11 +316,11 @@ export const DataGrid = {
       ? h("button", {type: "button", class: "dg-btn dg-btn-ghost", onclick: () => this.toggleAll()}, svg(ICON.expand), h("span", {text: "Розгорнути все"}))
       : null
     this.count = h("span", {class: "dg-count", "aria-live": "polite"})
+    // filter chips live inside the toolbar row, so adding one never pushes the table down
+    this.chips = h("div", {class: "dg-chips"})
     this.toolbar = h("div", {class: "dg-toolbar"},
       h("label", {class: "dg-search"}, svg(ICON.search), this.search, h("kbd", {text: "/", title: "Натисніть / для пошуку"})),
-      this.filterBtn, this.colsBtn, this.expandBtn, h("span", {class: "dg-spacer"}), this.count)
-
-    this.chips = h("div", {class: "dg-chips", hidden: true})
+      this.filterBtn, this.colsBtn, this.expandBtn, this.chips, this.count)
 
     // table
     this.head = h("div", {class: "dg-head", role: "row"})
@@ -333,7 +333,7 @@ export const DataGrid = {
     this.scroller.append(this.indicator)
     this.emptyEl = h("div", {class: "dg-empty", hidden: true})
 
-    this.ui.append(this.toolbar, this.chips, this.scroller, this.emptyEl)
+    this.ui.append(this.toolbar, this.scroller, this.emptyEl)
 
     this.scroller.addEventListener("scroll", () => this.paintSoon(), {passive: true})
     this.ro = new ResizeObserver(() => { this.refitIfDefault(); this.paintSoon() })
@@ -659,11 +659,6 @@ export const DataGrid = {
 
     // chips: sort + filters, each removable
     const chips = []
-    if (this.state.sort.length > 1 || (this.state.sort.length && this.state.custom)) {
-      const text = this.state.sort.map(([k, d]) => `${this.col(k)?.l} ${d === "asc" ? "↑" : "↓"}`).join(", ")
-      chips.push(h("button", {type: "button", class: "dg-chip", onclick: () => { this.state.sort = []; this.saveState(); this.rebuildHead(); this.refresh() }},
-        h("span", {class: "dg-chip-k", text: "Сортування"}), h("span", {text}), svg(ICON.x, "dg-ico dg-chip-x")))
-    }
     for (const [k, f] of Object.entries(this.filters)) {
       if (!filterOn(f)) continue
       const c = this.col(k)
@@ -680,7 +675,6 @@ export const DataGrid = {
     if (this.activeFilters > 1) chips.push(h("button", {type: "button", class: "dg-link", text: "Скинути фільтри", onclick: () => { this.closePop(); this.filters = {}; this.refresh(true) }}))
     this.chips.replaceChildren(...chips.filter(Boolean))
     for (const cell of this.head.querySelectorAll(".dg-hcell[data-k]")) cell.classList.toggle("is-filtered", filterOn(this.filters[cell.dataset.k]))
-    this.chips.hidden = chips.length === 0
 
     const nothing = this.rows.length === 0
     const filteredOut = !nothing && shown === 0
