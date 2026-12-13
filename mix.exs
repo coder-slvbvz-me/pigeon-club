@@ -12,7 +12,21 @@ defmodule Pigeon.MixProject do
       deps: deps(),
       compilers: [:phoenix_live_view] ++ Mix.compilers(),
       listeners: [Phoenix.CodeReloader],
-      consolidate_protocols: Mix.env() != :dev
+      consolidate_protocols: Mix.env() != :dev,
+      test_coverage: [
+        summary: [threshold: 80],
+        # Generated Phoenix boilerplate and release tooling
+        ignore_modules: [
+          PigeonWeb.CoreComponents,
+          PigeonWeb.Layouts,
+          PigeonWeb.Telemetry,
+          PigeonWeb.ErrorHTML,
+          Pigeon.Release,
+          Pigeon.DataCase,
+          PigeonWeb.ConnCase,
+          Inspect.Pigeon.Repo
+        ]
+      ]
     ]
   end
 
@@ -76,7 +90,10 @@ defmodule Pigeon.MixProject do
       {:dns_cluster, "~> 0.2.0"},
       {:bandit, "~> 1.5"},
       {:req, "~> 0.5"},
-      {:tz, "~> 0.28"}
+      {:tz, "~> 0.28"},
+      {:credo, "~> 1.7", only: [:dev, :test], runtime: false},
+      {:sobelow, "~> 0.13", only: [:dev, :test], runtime: false},
+      {:mix_audit, "~> 2.1", only: [:dev, :test], runtime: false}
     ]
   end
 
