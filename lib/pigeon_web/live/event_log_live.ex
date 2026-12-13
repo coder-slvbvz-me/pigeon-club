@@ -20,7 +20,7 @@ defmodule PigeonWeb.EventLogLive do
 
     {:ok,
      socket
-     |> assign(page_title: "Журнал подій", refresh_queued: false)
+     |> assign(page_title: "Журнал подій", refresh_queued: false, seen_new: 0, seen_dups: 0)
      |> assign(rows: Enum.map(page.results, &row/1), total: Pigeon.Club.count_raw_events!())
      |> assign(newest_at: newest(page.results, nil), loaded: ids(page.results))
      |> assign_page(page)}
@@ -51,19 +51,24 @@ defmodule PigeonWeb.EventLogLive do
      |> LiveRefresh.done()
      |> assign(total: Pigeon.Club.count_raw_events!())
      |> assign(
+       seen_new: socket.assigns.seen_new + length(new),
        newest_at: newest(new, socket.assigns.newest_at),
        loaded: MapSet.union(socket.assigns.loaded, ids(new))
      )
      |> push_rows(new)}
   end
 
-  # A retry changes only the counters of a row that is already on the page.
+  # A retry adds no row, but it is activity: the row (loaded or not) comes
+  # to the page with its new counters and sorts to the top by "Активність".
   def handle_info({:event_duplicate, %{key: key}}, socket) do
+    socket = assign(socket, seen_dups: socket.assigns.seen_dups + 1)
+
     case Pigeon.Club.get_raw_event(key) do
       {:ok, %{id: id} = event} ->
-        if MapSet.member?(socket.assigns.loaded, id),
-          do: {:noreply, push_rows(socket, [event])},
-          else: {:noreply, socket}
+        {:noreply,
+         socket
+         |> assign(loaded: MapSet.put(socket.assigns.loaded, id))
+         |> push_rows([event])}
 
       _ ->
         {:noreply, socket}
@@ -109,6 +114,7 @@ defmodule PigeonWeb.EventLogLive do
       x: payload_blocks(e),
       c: %{
         "received" => Grid.time(e.received_at),
+        "activity" => Grid.time(e.last_duplicate_at || e.received_at),
         "type" => Grid.cell(e.type, badge: type_tone(e.type)),
         "timer" =>
           if(e.timer_id,
@@ -166,7 +172,12 @@ defmodule PigeonWeb.EventLogLive do
 
   defp columns do
     [
-      Grid.col(:received, "Отримано", type: :time, width: 210),
+      Grid.col(:activity, "Активність",
+        type: :time,
+        width: 200,
+        tip: "Коли подія надійшла востаннє, разом із повторами"
+      ),
+      Grid.col(:received, "Отримано", type: :time, width: 200, tip: "Коли подію прийнято вперше"),
       Grid.col(:type, "Тип", type: :badge, width: 160),
       Grid.col(:timer, "Таймер", type: :mono, width: 160),
       Grid.col(:race, "Перегони", type: :mono, width: 140),
@@ -182,7 +193,20 @@ defmodule PigeonWeb.EventLogLive do
 
     ~H"""
     <Layouts.app flash={@flash} active={:events}>
-      <Layouts.page_header title="Журнал подій" />
+      <Layouts.page_header title="Журнал подій">
+        <:actions>
+          <span
+            id="journal-live"
+            class="live-count"
+            title="З моменту відкриття сторінки: нові події і повтори вже відомих"
+          >
+            <span class="live-dot" aria-hidden="true"></span>
+            <b>+{Format.integer(@seen_new)}</b>
+            {Format.plural(@seen_new, "нова", "нові", "нових")} · <b>{Format.integer(@seen_dups)}</b>
+            {Format.plural(@seen_dups, "повтор", "повтори", "повторів")}
+          </span>
+        </:actions>
+      </Layouts.page_header>
 
       <Grid.grid
         id="events"
@@ -190,7 +214,7 @@ defmodule PigeonWeb.EventLogLive do
         file="zhurnal"
         columns={@columns}
         rows={@rows}
-        sort={[["received", "desc"]]}
+        sort={[["activity", "desc"]]}
         lazy="more"
         more={@more?}
         total={@total}

@@ -43,7 +43,7 @@ defmodule PigeonWeb.EventLogLiveTest do
     {:ok, view, _} = live(conn, ~p"/ui/events")
 
     assert view |> element("#events") |> render() =~
-             ~s(data-sort="[[&quot;received&quot;,&quot;desc&quot;]]")
+             ~s(data-sort="[[&quot;activity&quot;,&quot;desc&quot;]]")
 
     assert [power_on, t2, t1] = grid_rows(view, "events")
     assert {cell(power_on, "type"), cell(power_on, "timer")} == {"power_on", "T1"}
@@ -72,6 +72,22 @@ defmodule PigeonWeb.EventLogLiveTest do
     assert retry.c["dups"].v == "1"
     # the initial rows are not resent
     assert length(event_ids(view)) == 1
+    # a retry is activity: its row moves up by "Активність", the header counts it
+    assert retry.c["activity"].s > retry.c["received"].s
+    assert view |> element("#journal-live") |> render() =~ ~r/\+.*1.*нова.*1.*повтор/s
+  end
+
+  test "a retry of an event beyond the loaded page still reaches the page", %{conn: conn} do
+    Application.put_env(:pigeon, :journal_page, 2)
+    on_exit(fn -> Application.delete_env(:pigeon, :journal_page) end)
+    for seq <- 1..5, do: ingest!(arrival("T1", seq))
+    {:ok, view, _} = live(conn, ~p"/ui/events")
+    refute "#{elem(Pigeon.Club.get_raw_event(~s(timer:["T1",1])), 1).id}" in event_ids(view)
+
+    ingest!(arrival("T1", 1))
+    render(view)
+    assert_push_event(view, "grid:events", %{upsert: [row]})
+    assert row.c["dups"].v == "1"
   end
 
   test "older events load lazily as the grid asks for them", %{conn: conn} do
