@@ -57,4 +57,14 @@ defmodule Pigeon.Scoring.RingsTest do
     assert Rings.chain(graph, "C", "A") == ["C", "B", "A"]
     assert Rings.chain(graph, "A", "A") == ["A"]
   end
+
+  test "anomalies: branching, merge and cycle" do
+    assert Rings.anomalies(rep([{"A", "B"}, {"C", "B"}])) == [{:merge, "B", ["A", "C"]}]
+
+    assert Rings.anomalies(rep([{"P", "Q"}, {"Q", "R"}, {"R", "P"}])) == [
+             {:cycle, ["P", "Q", "R"]}
+           ]
+
+    assert Rings.anomalies(rep([{"A", "B"}, {"B", "C"}])) == []
+  end
 end

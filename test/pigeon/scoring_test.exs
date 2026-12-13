@@ -74,7 +74,7 @@ defmodule Pigeon.ScoringTest do
 
     assert [%{ring: "UA-1"}] = Scoring.to_protocol(result)
     assert unranked(b) == %{"UA-2" => :no_arrival}
-    assert [%{ring: "UA-77", timer_id: "T1"}] = result.not_entered
+    assert [%{ring: "UA-77", timer_id: "T1", reason: :not_entered}] = result.not_entered
   end
 
   test "arrivals for another race do not count" do

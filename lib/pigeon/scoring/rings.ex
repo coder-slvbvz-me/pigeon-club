@@ -98,13 +98,54 @@ defmodule Pigeon.Scoring.Rings do
     end
   end
 
-  @doc "Anomalies in the replacement graph: `{:branching, old_ring, [new_ring]}`."
+  @doc """
+  Anomalies in the replacement graph:
+
+    * `{:branching, old_ring, [new_ring]}` — one ring replaced by several;
+    * `{:merge, new_ring, [old_ring]}` — one new ring reported for several
+      birds, its arrivals cannot be attributed;
+    * `{:cycle, [ring]}` — replacements loop back.
+  """
   @spec anomalies([map()]) :: [tuple()]
   def anomalies(replacements) do
-    replacements
-    |> Enum.uniq()
-    |> Enum.group_by(& &1.old_ring, & &1.new_ring)
-    |> Enum.filter(fn {_, news} -> length(news) > 1 end)
-    |> Enum.map(fn {old, news} -> {:branching, old, Enum.sort(news)} end)
+    replacements = Enum.uniq(replacements)
+    graph = build(replacements)
+
+    branching =
+      replacements
+      |> Enum.group_by(& &1.old_ring, & &1.new_ring)
+      |> Enum.filter(fn {_, news} -> length(news) > 1 end)
+      |> Enum.map(fn {old, news} -> {:branching, old, Enum.sort(news)} end)
+
+    merges =
+      graph
+      |> Enum.filter(fn {_, olds} -> length(olds) > 1 end)
+      |> Enum.map(fn {new, olds} -> {:merge, new, Enum.sort(olds)} end)
+
+    cycles =
+      graph
+      |> Map.keys()
+      |> Enum.map(&cycle_from(graph, &1, [&1]))
+      |> Enum.reject(&is_nil/1)
+      |> Enum.map(&Enum.sort/1)
+      |> Enum.uniq()
+      |> Enum.map(&{:cycle, &1})
+
+    Enum.sort(branching) ++ Enum.sort(merges) ++ Enum.sort(cycles)
   end
+
+  # Follows single-old edges from `start`; returns the rings of the loop if
+  # the walk comes back to `start`.
+  defp cycle_from(graph, start, [ring | _] = path) do
+    case Map.get(graph, ring, []) do
+      [^start] -> Enum.reverse(path)
+      [old] -> if old in path, do: nil, else: cycle_from(graph, start, [old | path])
+      _ -> nil
+    end
+  end
+
+  @doc "Rings mentioned by an anomaly."
+  def anomaly_rings({:branching, old, news}), do: [old | news]
+  def anomaly_rings({:merge, new, olds}), do: [new | olds]
+  def anomaly_rings({:cycle, rings}), do: rings
 end

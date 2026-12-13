@@ -85,12 +85,25 @@ defmodule Pigeon.Scoring do
       ranked: ranked,
       unranked: Enum.sort_by(unranked, & &1.ring),
       not_entered:
-        unmatched |> Enum.map(&Map.drop(&1, [:entry])) |> Enum.sort_by(&{&1.timer_id, &1.seq}),
+        unmatched
+        |> Enum.map(fn a -> a |> Map.drop([:entry]) |> Map.put(:reason, elem(a.entry, 1)) end)
+        |> Enum.sort_by(&{&1.timer_id, &1.seq}),
       anomalies:
-        Enum.flat_map(timers, fn {id, events} ->
+        Enum.flat_map(Enum.sort(timers), fn {id, events} ->
           Enum.map(Clock.anomalies(events), &{:timer, id, &1})
-        end) ++ Enum.map(Rings.anomalies(bundle.ring_replacements), &{:rings, &1})
+        end) ++ ring_anomalies(bundle.ring_replacements, entered, arrivals)
     }
+  end
+
+  # Replacement problems are global; a race shows those that touch its
+  # entries or the rings its timers saw.
+  defp ring_anomalies(replacements, entered, arrivals) do
+    relevant = MapSet.union(entered, MapSet.new(arrivals, & &1.ring))
+
+    replacements
+    |> Rings.anomalies()
+    |> Enum.filter(fn a -> Enum.any?(Rings.anomaly_rings(a), &MapSet.member?(relevant, &1)) end)
+    |> Enum.map(&{:rings, &1})
   end
 
   @doc "The protocol response: `[%{ring, speed_m_per_min}]`, fastest first."

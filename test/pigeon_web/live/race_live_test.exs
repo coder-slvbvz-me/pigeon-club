@@ -205,4 +205,29 @@ defmodule PigeonWeb.RaceLiveTest do
       refute html =~ "Швидкість ="
     end
   end
+
+  test "anomalies of the race are listed with reasons", %{conn: conn} do
+    ingest!(@race)
+    # one new ring reported for two birds: its arrival cannot be attributed
+    ingest!(%{"type" => "ring_replaced", "old_ring" => "UA-1", "new_ring" => "UA-500"})
+    ingest!(%{"type" => "ring_replaced", "old_ring" => "UA-2", "new_ring" => "UA-500"})
+    ingest!(arrival("T1", 1, "UA-500", "2026-06-01T09:00:00Z"))
+
+    ingest!(%{
+      "type" => "power_on",
+      "timer_id" => "T1",
+      "seq" => 2,
+      "clock" => "2000-01-01T00:00:00Z"
+    })
+
+    {:ok, view, _} = live(conn, ~p"/ui/races/R1")
+
+    anomalies = view |> element("#anomalies") |> render()
+    assert anomalies =~ "нове кільце UA-500 указане для кількох птахів (UA-1, UA-2)"
+    assert anomalies =~ ~s(href="/ui/timers/T1")
+    assert anomalies =~ "годинник не звіряли"
+
+    assert view |> element("#not-entered") |> render() =~
+             "кільце вказане як заміна для кількох птахів"
+  end
 end

@@ -4,7 +4,7 @@ defmodule PigeonWeb.RaceShowLive do
 
   alias Pigeon.Ingest.Notify
   alias PigeonWeb.LiveRefresh
-  alias PigeonWeb.{Format, ResultBreakdown}
+  alias PigeonWeb.{Format, ResultBreakdown, TimerComponents}
 
   @impl true
   def mount(%{"race_id" => race_id}, _session, socket) do
@@ -166,12 +166,66 @@ defmodule PigeonWeb.RaceShowLive do
             · таймер <span class="font-mono">{a.timer_id}</span>
             #{a.seq} · <.time at={a.true_time} approx={a.clock_status == :corrected} />
             <.status status={:not_entered} />
+            <span :if={a.reason != :not_entered} class="opacity-80">{entry_error(a.reason)}</span>
+          </li>
+        </ul>
+      </section>
+
+      <section :if={@result.anomalies != []} id="anomalies" class="rounded bg-warning/20 p-3">
+        <h2 class="font-semibold">Аномалії</h2>
+        <p class="text-sm opacity-80">
+          Те, що могло вплинути на результат і варто перевірити. Розрахунок за протоколом це вже врахував.
+        </p>
+        <ul class="mt-1 list-disc pl-5 text-sm">
+          <li :for={a <- @result.anomalies}>
+            <.race_anomaly anomaly={a} />
           </li>
         </ul>
       </section>
     </Layouts.app>
     """
   end
+
+  attr :anomaly, :any, required: true
+
+  defp race_anomaly(%{anomaly: {:timer, id, a}} = assigns) do
+    assigns = assign(assigns, timer_id: id, text: TimerComponents.anomaly_text(a))
+
+    ~H"""
+    Таймер <.link
+      navigate={~p"/ui/timers/#{@timer_id}"}
+      class="text-primary hover:underline font-mono"
+    >
+      {@timer_id}
+    </.link>: {@text}
+    """
+  end
+
+  defp race_anomaly(%{anomaly: {:rings, a}} = assigns) do
+    assigns = assign(assigns, text: ring_anomaly_text(a))
+
+    ~H"""
+    Заміни кілець: {@text}
+    """
+  end
+
+  defp ring_anomaly_text({:branching, old, news}),
+    do:
+      "кільце #{old} замінювали кілька разів (#{Enum.join(news, ", ")}). Заходи з будь-яким із них зараховуються птахові #{old}."
+
+  defp ring_anomaly_text({:merge, new, olds}),
+    do:
+      "нове кільце #{new} указане для кількох птахів (#{Enum.join(olds, ", ")}). Його заходи нікому не зараховано."
+
+  defp ring_anomaly_text({:cycle, rings}),
+    do:
+      "заміни утворюють коло (#{Enum.join(rings, " → ")}). Заходи з цими кільцями не зараховано."
+
+  defp entry_error(:ambiguous), do: "— кільце вказане як заміна для кількох птахів"
+  defp entry_error(:cycle), do: "— заміни кілець утворюють коло"
+
+  defp entry_error(:ring_conflict),
+    do: "— кільце заявлене за одним птахом і водночас є заміною іншого"
 
   attr :ring, :string, required: true
   attr :open, :boolean, required: true
