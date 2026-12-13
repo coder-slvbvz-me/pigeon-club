@@ -12,7 +12,11 @@
 docker compose up --build
 ```
 
-- UI: http://localhost:4000 (перегони й результати оновлюються самі)
+- UI: http://localhost:4000, усе оновлюється наживо:
+  - **Перегони** — результати; клік на кільце розкриває, звідки взялася швидкість (усі заходи, поправка годинника, заміна кільця, формула);
+  - **Таймери** — історія кожного таймера: вимкнення світла, звірки годинника, пропуски `seq`, аномалії;
+  - **Птахи** — надійність за сезон і хто губиться найчастіше (заміна кільця не розриває історію);
+  - **Журнал** — сирі події з фільтрами й лічильником повторів.
 - API: `POST http://localhost:4000/events`, `GET http://localhost:4000/races/{race_id}/results`
 - Симулятор стартує сам, коли застосунок готовий. Сезон із 6 перегонів триває ≈ 45 с, далі йдуть нові сезони. Логи: `docker compose logs -f simulator`
 
@@ -22,7 +26,7 @@ docker compose up --build
 
 | Що | Команда |
 |---|---|
-| Усі тести (≈ 160, у контейнері) | `docker compose run --rm test` |
+| Усі тести (≈ 190, у контейнері) | `docker compose run --rm test` |
 | Звірка результатів API з «правдою» симулятора | `docker compose run --rm test mix pigeon.verify` (після логу `season 1 finished`) |
 | Шлях рецензента: чистий клон → up → протокол → `down`/`up` → verify → тести | `scripts/smoke.sh` (потрібні bash, git, curl, вільний порт 4000) |
 
@@ -64,8 +68,9 @@ curl localhost:4000/races/R1/results
 
 ```
 lib/pigeon/ingest*          прийом і валідація подій, ідемпотентність, PubSub
-lib/pigeon/club/*           Ash-ресурси: Race, Entry, TimerEvent, RingReplacement, RawEvent
-lib/pigeon/scoring*         розрахунок: Clock, Rings, Scoring (чисті функції)
+lib/pigeon/club/*           Ash-ресурси: Race, Entry, TimerEvent, RingReplacement, RawEvent;
+                            Bundle/Timers/Birds завантажують дані для розрахунку
+lib/pigeon/scoring*         розрахунок: Clock, Rings, Scoring, Timeline, Birds (чисті функції)
 lib/pigeon/simulator*       симулятор: Season (генерація), Runner, Client
 lib/pigeon_web/             API-контролери і LiveView
 lib/mix/tasks/pigeon.verify mix pigeon.verify
