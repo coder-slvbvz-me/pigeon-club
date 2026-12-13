@@ -1,5 +1,5 @@
 defmodule PigeonWeb.ProtocolTest do
-  use PigeonWeb.ConnCase, async: true
+  use PigeonWeb.ConnCase, async: false
 
   alias Pigeon.Club
 

@@ -18,6 +18,20 @@ defmodule Pigeon.Club.Race do
       argument :entries, {:array, :map}, allow_nil?: false
       change manage_relationship(:entries, type: :create)
     end
+
+    action :results, :struct do
+      description "Full scoring outcome of a race, or nil if the race is unknown."
+      constraints instance_of: Pigeon.Scoring.Result
+      allow_nil? true
+      argument :race_id, :string, allow_nil?: false
+
+      run fn input, _context ->
+        case Pigeon.Club.Bundle.load(input.arguments.race_id) do
+          {:ok, bundle} -> {:ok, Pigeon.Scoring.results(bundle)}
+          {:error, :not_found} -> {:ok, nil}
+        end
+      end
+    end
   end
 
   attributes do

@@ -1,5 +1,5 @@
 defmodule Pigeon.Club.ModelTest do
-  use Pigeon.DataCase, async: true
+  use Pigeon.DataCase, async: false
 
   alias Pigeon.Club
   alias Pigeon.Club.Bundle

@@ -20,6 +20,7 @@ defmodule PigeonWeb.Router do
 
     get "/health", HealthController, :show
     post "/events", EventController, :create
+    get "/races/:race_id/results", ResultController, :show
   end
 
   scope "/", PigeonWeb do

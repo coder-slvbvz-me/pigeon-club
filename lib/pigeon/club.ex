@@ -18,6 +18,7 @@ defmodule Pigeon.Club do
       define :ingest_race, action: :ingest
       define :get_race, action: :read, get_by: [:race_id], not_found_error?: false
       define :list_races, action: :read
+      define :race_results, action: :results, args: [:race_id]
     end
 
     resource Pigeon.Club.Entry
