@@ -166,29 +166,32 @@ defmodule Pigeon.Ingest.Validate do
   end
 
   defp entries({attrs, errors}, e) do
-    case Map.get(e, "entries") do
-      list when is_list(list) and list != [] and length(list) <= @max_entries ->
-        parsed = Enum.map(list, &entry/1)
+    case parse_entries(Map.get(e, "entries")) do
+      {:ok, parsed} -> {Map.put(attrs, :entries, parsed), errors}
+      {:error, message} -> {attrs, [message | errors]}
+    end
+  end
 
-        cond do
-          Enum.any?(parsed, &(&1 == :error)) ->
-            {attrs, ["entries must be objects with non-empty string ring and loft_id" | errors]}
+  defp parse_entries(nil), do: {:error, "entries is required"}
 
-          parsed |> Enum.map(& &1.ring) |> Enum.uniq() |> length() != length(parsed) ->
-            {attrs, ["entries contain the same ring more than once" | errors]}
+  defp parse_entries(list) when not is_list(list) or list == [],
+    do: {:error, "entries must be a non-empty list"}
 
-          true ->
-            {Map.put(attrs, :entries, parsed), errors}
-        end
+  defp parse_entries(list) when length(list) > @max_entries,
+    do: {:error, "entries has more than #{@max_entries} items"}
 
-      list when is_list(list) and list != [] ->
-        {attrs, ["entries has more than #{@max_entries} items" | errors]}
+  defp parse_entries(list) do
+    parsed = Enum.map(list, &entry/1)
 
-      nil ->
-        {attrs, ["entries is required" | errors]}
+    cond do
+      Enum.any?(parsed, &(&1 == :error)) ->
+        {:error, "entries must be objects with non-empty string ring and loft_id"}
 
-      _ ->
-        {attrs, ["entries must be a non-empty list" | errors]}
+      parsed |> Enum.map(& &1.ring) |> Enum.uniq() |> length() != length(parsed) ->
+        {:error, "entries contain the same ring more than once"}
+
+      true ->
+        {:ok, parsed}
     end
   end
 

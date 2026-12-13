@@ -3,8 +3,7 @@ defmodule PigeonWeb.RaceIndexLive do
   use PigeonWeb, :live_view
 
   alias Pigeon.Ingest.Notify
-  alias PigeonWeb.LiveRefresh
-  alias PigeonWeb.Format
+  alias PigeonWeb.{Format, LiveRefresh}
 
   @impl true
   def mount(_params, _session, socket) do

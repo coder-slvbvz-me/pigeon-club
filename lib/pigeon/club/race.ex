@@ -5,6 +5,8 @@ defmodule Pigeon.Club.Race do
     domain: Pigeon.Club,
     data_layer: AshPostgres.DataLayer
 
+  alias Pigeon.Club.{Bundle, ResultCache}
+
   postgres do
     table "races"
     repo Pigeon.Repo
@@ -29,8 +31,8 @@ defmodule Pigeon.Club.Race do
         race_id = input.arguments.race_id
 
         {:ok,
-         Pigeon.Club.ResultCache.fetch(race_id, fn ->
-           case Pigeon.Club.Bundle.load(race_id) do
+         ResultCache.fetch(race_id, fn ->
+           case Bundle.load(race_id) do
              {:ok, bundle} -> Pigeon.Scoring.results(bundle)
              {:error, :not_found} -> nil
            end

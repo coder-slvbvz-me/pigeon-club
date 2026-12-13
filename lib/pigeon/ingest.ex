@@ -15,6 +15,7 @@ defmodule Pigeon.Ingest do
   require Logger
 
   alias Pigeon.Club
+  alias Pigeon.Club.ResultCache
   alias Pigeon.Ingest.{Notify, Validate}
   alias Pigeon.Repo
 
@@ -23,27 +24,20 @@ defmodule Pigeon.Ingest do
   @spec ingest(map()) :: result()
   def ingest(event) do
     with {:ok, type, attrs} <- Validate.validate(event) do
-      key = idempotency_key(type, attrs)
+      store(idempotency_key(type, attrs), type, attrs, event)
+    end
+  end
 
-      case Repo.transaction(fn -> write(key, type, attrs, event) end) do
-        {:ok, :accepted} ->
-          # before answering, so the sender's next read sees this event
-          Pigeon.Club.ResultCache.invalidate()
-          Notify.broadcast(type, attrs)
-          {:ok, :accepted}
+  defp store(key, type, attrs, event) do
+    case Repo.transaction(fn -> write(key, type, attrs, event) end) do
+      {:ok, :accepted} ->
+        # before answering, so the sender's next read sees this event
+        ResultCache.invalidate()
+        Notify.broadcast(type, attrs)
+        {:ok, :accepted}
 
-        {:error, reason} ->
-          # Ash rolls the transaction back itself on any failed action.
-          # A unique violation on the raw event waits for the competing
-          # transaction, so if the key exists now this event is a duplicate
-          # (a retry or a concurrent copy).
-          if raw_event_exists?(key) do
-            count_duplicate(key, type, attrs, event)
-            {:ok, :duplicate}
-          else
-            rejected!(reason)
-          end
-      end
+      {:error, reason} ->
+        not_written(reason, key, type, attrs, event)
     end
   end
 
@@ -77,6 +71,19 @@ defmodule Pigeon.Ingest do
   defp create(:race, attrs), do: Club.ingest_race(attrs)
   defp create(:ring_replaced, attrs), do: Club.ingest_ring_replacement(attrs)
   defp create(_timer_event, attrs), do: Club.ingest_timer_event(attrs)
+
+  # Ash rolls the transaction back itself on any failed action. A unique
+  # violation on the raw event waits for the competing transaction, so if
+  # the key exists now this event is a duplicate (a retry or a concurrent
+  # copy).
+  defp not_written(reason, key, type, attrs, event) do
+    if raw_event_exists?(key) do
+      count_duplicate(key, type, attrs, event)
+      {:ok, :duplicate}
+    else
+      rejected!(reason)
+    end
+  end
 
   # The journal shows how often an event was retried and whether a retry
   # differed from the stored version (spec 014). Counting is best effort: the

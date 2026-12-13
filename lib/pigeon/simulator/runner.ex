@@ -34,12 +34,13 @@ defmodule Pigeon.Simulator.Runner do
     season = Season.generate(config.seed + n - 1, season: n)
     Logger.info("simulator: season #{n} (seed #{season.seed}): #{inspect(season.stats)}")
 
-    Enum.reduce(season.sends, nil, fn send, previous ->
-      wait(previous, send.send_at, config)
-      config.send.(config.url, send.event)
-      log_progress(send)
-      send.send_at
-    end)
+    _last_send_at =
+      Enum.reduce(season.sends, nil, fn send, previous ->
+        wait(previous, send.send_at, config)
+        config.send.(config.url, send.event)
+        log_progress(send)
+        send.send_at
+      end)
 
     write_expected(season, config.expected_dir)
 

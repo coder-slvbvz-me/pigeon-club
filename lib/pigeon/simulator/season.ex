@@ -154,45 +154,10 @@ defmodule Pigeon.Simulator.Season do
 
     entries = Enum.map(entered, &%{ring: &1.known, loft_id: &1.loft_id, bird: &1.bird})
 
-    # A judge may check clocks left unchecked since a power cut before this race.
-    {checks, unchecked} =
-      Enum.reduce(state.unchecked, {[], state.unchecked}, fn timer_id, {acc, set} ->
-        if chance(@p_check_before_next_race),
-          do:
-            {[happening(timer_id, :clock_check, DateTime.add(release, -3, :hour)) | acc],
-             MapSet.delete(set, timer_id)},
-          else: {acc, set}
-      end)
+    {checks, unchecked} = judge_checks(state.unchecked, release)
 
     arrivals =
-      Enum.flat_map(entered, fn bird ->
-        ring = hd(bird.rings |> Enum.reverse())
-
-        arrive =
-          &happening(bird.timer_id, :arrival, &1, ring: ring, race_id: race_id, bird: bird.bird)
-
-        pre =
-          if chance(@p_pre_release_visit),
-            do: [arrive.(DateTime.add(release, -rand_int(20, 240), :minute))],
-            else: []
-
-        main =
-          if chance(bird.loss) do
-            []
-          else
-            minutes = distances[bird.loft_id] / (bird.speed * weather * uniform(0.93, 1.07))
-            first = DateTime.add(release, round(minutes * 60), :second)
-
-            repeat =
-              if chance(@p_repeat_arrival),
-                do: [arrive.(DateTime.add(first, rand_int(1, 40), :minute))],
-                else: []
-
-            [arrive.(first) | repeat]
-          end
-
-        pre ++ main
-      end)
+      Enum.flat_map(entered, &bird_arrivals(&1, release, race_id, distances[&1.loft_id], weather))
 
     strays =
       for bird <- others, chance(@p_stray_visit) do
@@ -204,29 +169,7 @@ defmodule Pigeon.Simulator.Season do
       end
 
     {cuts, unchecked, stats} =
-      Enum.reduce(lofts, {[], unchecked, state.stats}, fn loft, {acc, set, stats} ->
-        if chance(@p_power_cut) do
-          cut_at = DateTime.add(release, rand_int(-60, 300), :minute)
-          cut = happening(loft.timer_id, :power_on, cut_at)
-          stats = Map.update!(stats, :power_cuts, &(&1 + 1))
-
-          if chance(@p_check_after_cut) do
-            check =
-              happening(
-                loft.timer_id,
-                :clock_check,
-                DateTime.add(cut_at, rand_int(20, 400), :minute)
-              )
-
-            {[cut, check | acc], MapSet.delete(set, loft.timer_id), stats}
-          else
-            {[cut | acc], MapSet.put(set, loft.timer_id),
-             Map.update!(stats, :unchecked_cuts, &(&1 + 1))}
-          end
-        else
-          {acc, set, stats}
-        end
-      end)
+      Enum.reduce(lofts, {[], unchecked, state.stats}, &power_cut(&1, &2, release))
 
     bursts =
       for loft <- lofts,
@@ -254,6 +197,67 @@ defmodule Pigeon.Simulator.Season do
     |> then(&if(ctx.last?, do: &1, else: lose_rings(&1, release)))
   end
 
+  # A judge may check clocks left unchecked since a power cut before this race.
+  defp judge_checks(unchecked, release) do
+    Enum.reduce(unchecked, {[], unchecked}, fn timer_id, {acc, set} ->
+      if chance(@p_check_before_next_race),
+        do:
+          {[happening(timer_id, :clock_check, DateTime.add(release, -3, :hour)) | acc],
+           MapSet.delete(set, timer_id)},
+        else: {acc, set}
+    end)
+  end
+
+  defp bird_arrivals(bird, release, race_id, distance, weather) do
+    ring = hd(Enum.reverse(bird.rings))
+
+    arrive =
+      &happening(bird.timer_id, :arrival, &1, ring: ring, race_id: race_id, bird: bird.bird)
+
+    pre =
+      if chance(@p_pre_release_visit),
+        do: [arrive.(DateTime.add(release, -rand_int(20, 240), :minute))],
+        else: []
+
+    pre ++ main_arrivals(bird, arrive, release, distance, weather)
+  end
+
+  defp main_arrivals(bird, arrive, release, distance, weather) do
+    if chance(bird.loss) do
+      []
+    else
+      minutes = distance / (bird.speed * weather * uniform(0.93, 1.07))
+      first = DateTime.add(release, round(minutes * 60), :second)
+
+      repeat =
+        if chance(@p_repeat_arrival),
+          do: [arrive.(DateTime.add(first, rand_int(1, 40), :minute))],
+          else: []
+
+      [arrive.(first) | repeat]
+    end
+  end
+
+  defp power_cut(loft, {acc, set, stats} = state, release) do
+    if chance(@p_power_cut) do
+      cut_at = DateTime.add(release, rand_int(-60, 300), :minute)
+      cut = happening(loft.timer_id, :power_on, cut_at)
+      stats = Map.update!(stats, :power_cuts, &(&1 + 1))
+
+      if chance(@p_check_after_cut) do
+        check =
+          happening(loft.timer_id, :clock_check, DateTime.add(cut_at, rand_int(20, 400), :minute))
+
+        {[cut, check | acc], MapSet.delete(set, loft.timer_id), stats}
+      else
+        {[cut | acc], MapSet.put(set, loft.timer_id),
+         Map.update!(stats, :unchecked_cuts, &(&1 + 1))}
+      end
+    else
+      state
+    end
+  end
+
   # Late reports reach the club after the race that followed the loss.
   defp apply_pending_known(state) do
     birds =
@@ -271,49 +275,39 @@ defmodule Pigeon.Simulator.Season do
     |> Map.values()
     |> Enum.sort_by(& &1.bird)
     |> Enum.reduce(state, fn bird, state ->
-      if chance(@p_ring_loss) do
-        counter = state.ring_counter + 1
-        old = List.last(bird.rings)
-        new = "UA-26-9#{state.season}" <> pad(counter, 3)
-        roll = :rand.uniform()
-
-        mode =
-          cond do
-            roll < 0.7 -> :on_time
-            roll < 0.9 -> :late
-            true -> :forgotten
-          end
-
-        report = %{"type" => "ring_replaced", "old_ring" => old, "new_ring" => new}
-
-        {bird, sends} =
-          case mode do
-            :on_time ->
-              {%{bird | known: new},
-               [{DateTime.add(release, 6, :day), report} | state.ring_sends]}
-
-            :late ->
-              {%{bird | pending_known: new},
-               [{DateTime.add(release, 8, :day), report} | state.ring_sends]}
-
-            :forgotten ->
-              {bird, state.ring_sends}
-          end
-
-        bird = %{bird | rings: bird.rings ++ [new], modes: bird.modes ++ [mode]}
-
-        %{
-          state
-          | birds: Map.put(state.birds, bird.bird, bird),
-            ring_sends: sends,
-            ring_counter: counter,
-            stats: update_in(state.stats, [:ring_losses, mode], &(&1 + 1))
-        }
-      else
-        state
-      end
+      if chance(@p_ring_loss), do: lose_ring(bird, state, release), else: state
     end)
   end
+
+  defp lose_ring(bird, state, release) do
+    counter = state.ring_counter + 1
+    old = List.last(bird.rings)
+    new = "UA-26-9#{state.season}" <> pad(counter, 3)
+    mode = report_mode(:rand.uniform())
+    report = %{"type" => "ring_replaced", "old_ring" => old, "new_ring" => new}
+    {bird, sends} = report_ring(mode, bird, new, {release, report}, state.ring_sends)
+    bird = %{bird | rings: bird.rings ++ [new], modes: bird.modes ++ [mode]}
+
+    %{
+      state
+      | birds: Map.put(state.birds, bird.bird, bird),
+        ring_sends: sends,
+        ring_counter: counter,
+        stats: update_in(state.stats, [:ring_losses, mode], &(&1 + 1))
+    }
+  end
+
+  defp report_mode(roll) when roll < 0.7, do: :on_time
+  defp report_mode(roll) when roll < 0.9, do: :late
+  defp report_mode(_roll), do: :forgotten
+
+  defp report_ring(:on_time, bird, new, {release, report}, sends),
+    do: {%{bird | known: new}, [{DateTime.add(release, 6, :day), report} | sends]}
+
+  defp report_ring(:late, bird, new, {release, report}, sends),
+    do: {%{bird | pending_known: new}, [{DateTime.add(release, 8, :day), report} | sends]}
+
+  defp report_ring(:forgotten, bird, _new, _report, sends), do: {bird, sends}
 
   defp happening(timer_id, kind, true_time, extra \\ []) do
     Map.merge(
@@ -336,20 +330,21 @@ defmodule Pigeon.Simulator.Season do
     |> Enum.flat_map(fn {_timer, list} ->
       list
       |> Enum.sort_by(&{DateTime.to_unix(&1.true_time), kind_order[&1.kind], &1.bird || ""})
-      |> Enum.map_reduce({1, 0, 0}, fn h, {seq, offset, segment} ->
-        {offset, segment} =
-          if h.kind == :power_on,
-            do: {DateTime.diff(h.true_time, @reset_epoch), segment + 1},
-            else: {offset, segment}
-
-        event =
-          Map.merge(h, %{seq: seq, clock: DateTime.add(h.true_time, -offset), segment: segment})
-
-        {event, {seq + 1, offset, segment}}
-      end)
+      |> Enum.map_reduce({1, 0, 0}, &observe/2)
       |> elem(0)
       |> mark_verifiable()
     end)
+  end
+
+  # seq, clock reading and clock segment of one happening.
+  defp observe(h, {seq, offset, segment}) do
+    {offset, segment} =
+      if h.kind == :power_on,
+        do: {DateTime.diff(h.true_time, @reset_epoch), segment + 1},
+        else: {offset, segment}
+
+    event = Map.merge(h, %{seq: seq, clock: DateTime.add(h.true_time, -offset), segment: segment})
+    {event, {seq + 1, offset, segment}}
   end
 
   defp mark_verifiable(events) do
@@ -372,18 +367,7 @@ defmodule Pigeon.Simulator.Season do
 
     bursts = Enum.flat_map(races, & &1.bursts)
 
-    timer_sends =
-      Enum.map(timer_events, fn e ->
-        at =
-          case Enum.find(bursts, fn {timer, from, to} ->
-                 timer == e.timer_id and in_window?(e.true_time, from, to)
-               end) do
-            {_, _, to} -> DateTime.add(to, rand_int(0, 3600), :second)
-            nil -> DateTime.add(e.true_time, rand_int(0, 20), :second)
-          end
-
-        {at, timer_event(e)}
-      end)
+    timer_sends = Enum.map(timer_events, &{send_time(&1, bursts), timer_event(&1)})
 
     (race_sends ++ timer_sends ++ ring_sends)
     |> Enum.flat_map(fn {at, event} ->
@@ -396,6 +380,16 @@ defmodule Pigeon.Simulator.Season do
       %{send_at: at, order: i, event: event, duplicate?: dup?}
     end)
     |> Enum.sort_by(&{DateTime.to_unix(&1.send_at), &1.order})
+  end
+
+  # A timer that was offline sends its backlog in a burst when it is back.
+  defp send_time(e, bursts) do
+    case Enum.find(bursts, fn {timer, from, to} ->
+           timer == e.timer_id and in_window?(e.true_time, from, to)
+         end) do
+      {_, _, to} -> DateTime.add(to, rand_int(0, 3600), :second)
+      nil -> DateTime.add(e.true_time, rand_int(0, 20), :second)
+    end
   end
 
   defp in_window?(t, from, to),
@@ -447,47 +441,47 @@ defmodule Pigeon.Simulator.Season do
     Map.new(races, fn race ->
       results =
         race.entries
-        |> Enum.flat_map(fn entry ->
-          bird = birds[entry.bird]
-
-          arrivals =
-            by_timer
-            |> Map.get(bird.timer_id, [])
-            |> Enum.filter(
-              &(&1.kind == :arrival and &1.bird == bird.bird and &1.race_id == race.race_id)
-            )
-            |> Enum.sort_by(& &1.seq)
-
-          with [_ | _] <- arrivals,
-               true <- traceable?(bird, entry.ring, hd(arrivals).ring),
-               %{} = first <-
-                 Enum.find(
-                   arrivals,
-                   &(not before_release?(&1, known[bird.timer_id], race.release_at))
-                 ),
-               true <-
-                 first.verifiable? and DateTime.compare(first.true_time, race.release_at) == :gt do
-            [
-              %{
-                ring: entry.ring,
-                speed: speed(race.distances_m[entry.loft_id], first.true_time, race.release_at)
-              }
-            ]
-          else
-            _ -> []
-          end
-        end)
-        |> Enum.sort(fn a, b ->
-          case Decimal.compare(a.speed, b.speed) do
-            :gt -> true
-            :lt -> false
-            :eq -> a.ring <= b.ring
-          end
-        end)
+        |> Enum.flat_map(&entry_result(&1, race, birds[&1.bird], by_timer, known))
+        |> Enum.sort(&faster_or_equal?/2)
         |> Enum.map(&%{"ring" => &1.ring, "speed_m_per_min" => Decimal.to_float(&1.speed)})
 
       {race.race_id, results}
     end)
+  end
+
+  # The bird's result if the club can know it: the first arrival after the
+  # release, with a known clock and a ring traceable to the entry.
+  defp entry_result(entry, race, bird, by_timer, known) do
+    arrivals =
+      by_timer
+      |> Map.get(bird.timer_id, [])
+      |> Enum.filter(
+        &(&1.kind == :arrival and &1.bird == bird.bird and &1.race_id == race.race_id)
+      )
+      |> Enum.sort_by(& &1.seq)
+
+    with [_ | _] <- arrivals,
+         true <- traceable?(bird, entry.ring, hd(arrivals).ring),
+         %{} = first <-
+           Enum.find(arrivals, &(not before_release?(&1, known[bird.timer_id], race.release_at))),
+         true <- first.verifiable? and DateTime.compare(first.true_time, race.release_at) == :gt do
+      [
+        %{
+          ring: entry.ring,
+          speed: speed(race.distances_m[entry.loft_id], first.true_time, race.release_at)
+        }
+      ]
+    else
+      _ -> []
+    end
+  end
+
+  defp faster_or_equal?(a, b) do
+    case Decimal.compare(a.speed, b.speed) do
+      :gt -> true
+      :lt -> false
+      :eq -> a.ring <= b.ring
+    end
   end
 
   # Can the club trace `worn` back to `entered` through reported replacements?

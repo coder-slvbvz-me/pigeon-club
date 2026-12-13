@@ -24,7 +24,8 @@ defmodule Pigeon.MixProject do
           Pigeon.Release,
           Pigeon.DataCase,
           PigeonWeb.ConnCase,
-          Inspect.Pigeon.Repo
+          # Inspect implementations derived by Ash/Ecto
+          ~r/^Inspect\./
         ]
       ]
     ]

@@ -20,9 +20,14 @@ defmodule Pigeon.Simulator do
 
   alias Pigeon.Simulator.{Client, Runner}
 
-  def run do
+  @doc """
+  Plays the seasons, then idles so the container keeps running.
+  Options (for tests): `:config` overrides `config/0`, `idle?: false`
+  returns when the seasons are sent.
+  """
+  def run(opts \\ []) do
     {:ok, _} = Application.ensure_all_started([:logger, :req])
-    config = config()
+    config = Keyword.get_lazy(opts, :config, &config/0)
 
     Logger.info(
       "simulator: sending to #{config.url}, seed #{config.seed}, speed x#{config.speed}"
@@ -31,7 +36,7 @@ defmodule Pigeon.Simulator do
     wait_for_app(config.url)
     Runner.run(config)
     Logger.info("simulator: all seasons sent, idle")
-    Process.sleep(:infinity)
+    if Keyword.get(opts, :idle?, true), do: Process.sleep(:infinity), else: :ok
   end
 
   def config do

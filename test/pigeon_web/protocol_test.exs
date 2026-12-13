@@ -2,6 +2,7 @@ defmodule PigeonWeb.ProtocolTest do
   use PigeonWeb.ConnCase, async: false
 
   alias Pigeon.Club
+  alias Pigeon.Ingest.Notify
 
   @race %{
     "type" => "race",
@@ -92,8 +93,8 @@ defmodule PigeonWeb.ProtocolTest do
   end
 
   test "subscribers are notified after an event is stored", %{conn: conn} do
-    Pigeon.Ingest.Notify.subscribe("race:R1")
-    Pigeon.Ingest.Notify.subscribe("timer:T1")
+    Notify.subscribe("race:R1")
+    Notify.subscribe("timer:T1")
     post_event(conn, @arrival)
 
     assert_receive {:event_ingested, %{type: :arrival, race_id: "R1", timer_id: "T1"}}
@@ -102,7 +103,7 @@ defmodule PigeonWeb.ProtocolTest do
 
   test "duplicates do not notify", %{conn: conn} do
     post_event(conn, @arrival)
-    Pigeon.Ingest.Notify.subscribe("events")
+    Notify.subscribe("events")
     post_event(conn, @arrival)
     refute_receive {:event_ingested, _}, 50
   end
