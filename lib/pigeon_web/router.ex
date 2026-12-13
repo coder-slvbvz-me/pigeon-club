@@ -34,12 +34,15 @@ defmodule PigeonWeb.Router do
   scope "/ui", PigeonWeb do
     pipe_through :browser
 
-    live "/races", RaceIndexLive
-    live "/races/:race_id", RaceShowLive
-    live "/timers", TimerIndexLive
-    live "/timers/:timer_id", TimerShowLive
-    live "/birds", BirdIndexLive
-    live "/birds/:ring", BirdShowLive
-    live "/events", EventLogLive
+    # One live session: moving between pages reuses the open socket (no reload).
+    live_session :club do
+      live "/races", RaceIndexLive
+      live "/races/:race_id", RaceShowLive
+      live "/timers", TimerIndexLive
+      live "/timers/:timer_id", TimerShowLive
+      live "/birds", BirdIndexLive
+      live "/birds/:ring", BirdShowLive
+      live "/events", EventLogLive
+    end
   end
 end

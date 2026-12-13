@@ -36,46 +36,145 @@ defmodule PigeonWeb.Layouts do
   attr :active, :atom, default: :races, doc: "the active navigation item"
 
   def app(assigns) do
+    assigns = assign(assigns, :nav, nav())
+
     ~H"""
-    <header class="border-b border-base-300">
-      <nav class="mx-auto flex max-w-[1100px] items-center gap-6 px-4 py-3">
-        <.link navigate={~p"/ui/races"} class="font-semibold">Клуб поштових голубів</.link>
+    <div class="shell">
+      <aside id="sidebar" class="sidebar" aria-label="Головне меню">
         <.link
           navigate={~p"/ui/races"}
-          class={["hover:underline", @active == :races && "text-primary font-medium"]}
+          class="brand"
+          data-tip="Клуб поштових голубів"
         >
-          Перегони
+          <.ring_mark />
+          <span class="brand-text">
+            <span class="brand-name">Голубиний клуб</span>
+            <span class="brand-sub">сезон наживо</span>
+          </span>
         </.link>
-        <.link
-          navigate={~p"/ui/timers"}
-          class={["hover:underline", @active == :timers && "text-primary font-medium"]}
-        >
-          Таймери
-        </.link>
-        <.link
-          navigate={~p"/ui/birds"}
-          class={["hover:underline", @active == :birds && "text-primary font-medium"]}
-        >
-          Птахи
-        </.link>
-        <.link
-          navigate={~p"/ui/events"}
-          class={["hover:underline", @active == :events && "text-primary font-medium"]}
-        >
-          Журнал
-        </.link>
-        <span class="flex-1"></span>
-        <.theme_toggle />
-      </nav>
-    </header>
 
-    <main class="px-4 py-8">
-      <div class="mx-auto max-w-[1100px] space-y-6">
-        {render_slot(@inner_block)}
-      </div>
-    </main>
+        <nav class="nav">
+          <.link
+            :for={{key, label, icon, path} <- @nav}
+            navigate={path}
+            id={"nav-#{key}"}
+            class="nav-item"
+            aria-current={if @active == key, do: "page"}
+            data-tip={label}
+          >
+            <.icon name={icon} class="nav-icon" />
+            <span class="nav-label">{label}</span>
+          </.link>
+        </nav>
+
+        <div class="sidebar-foot">
+          <div class="live" data-tip="Оновлюється наживо">
+            <span class="live-dot" aria-hidden="true"></span>
+            <span class="live-label">наживо</span>
+          </div>
+          <.theme_toggle />
+          <button
+            type="button"
+            class="collapse-btn"
+            data-sidebar-toggle
+            data-tip="Згорнути / розгорнути меню"
+            aria-label="Згорнути або розгорнути меню"
+          >
+            <.icon name="hero-chevron-double-left-micro" class="size-4 collapse-icon" />
+            <span class="nav-label">Згорнути</span>
+          </button>
+        </div>
+
+        <div
+          class="sidebar-resize"
+          data-sidebar-resize
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Ширина меню"
+          tabindex="0"
+        >
+        </div>
+      </aside>
+
+      <main class="content">
+        <div class="page">
+          {render_slot(@inner_block)}
+        </div>
+      </main>
+    </div>
 
     <.flash_group flash={@flash} />
+    """
+  end
+
+  defp nav do
+    [
+      {:races, "Перегони", "hero-trophy", ~p"/ui/races"},
+      {:timers, "Таймери", "hero-clock", ~p"/ui/timers"},
+      {:birds, "Птахи", "hero-tag", ~p"/ui/birds"},
+      {:events, "Журнал", "hero-queue-list", ~p"/ui/events"}
+    ]
+  end
+
+  @doc "The leg ring: the club's mark."
+  def ring_mark(assigns) do
+    ~H"""
+    <svg class="ring-mark" viewBox="0 0 40 40" aria-hidden="true">
+      <defs>
+        <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="var(--sheen-a)" />
+          <stop offset="1" stop-color="var(--sheen-b)" />
+        </linearGradient>
+      </defs>
+      <ellipse cx="20" cy="13" rx="13" ry="6" fill="none" stroke="url(#sheen)" stroke-width="3" />
+      <path
+        d="M7 13v13c0 3.3 5.8 6 13 6s13-2.7 13-6V13"
+        fill="none"
+        stroke="url(#sheen)"
+        stroke-width="3"
+      />
+      <path d="M13 24h14M15 28h10" stroke="currentColor" stroke-width="1.6" opacity=".55" />
+    </svg>
+    """
+  end
+
+  @doc """
+  The top of a page: breadcrumbs, title, a short line under it, the time of
+  the last update and optional actions.
+  """
+  attr :title, :string, required: true
+  attr :crumbs, :list, default: [], doc: "[{label, path}]"
+  attr :updated_at, DateTime, default: nil
+  attr :id, :string, default: "page-header"
+  slot :subtitle
+  slot :actions
+
+  def page_header(assigns) do
+    ~H"""
+    <header class="page-header" id={@id}>
+      <nav :if={@crumbs != []} class="crumbs" aria-label="Шлях">
+        <%= for {label, path} <- @crumbs do %>
+          <.link navigate={path}>{label}</.link>
+          <.icon name="hero-chevron-right-micro" class="size-3.5 opacity-50" />
+        <% end %>
+        <span aria-current="page">{@title}</span>
+      </nav>
+      <div class="page-title-row">
+        <h1 class="page-title">{@title}</h1>
+        <div class="page-actions">
+          {render_slot(@actions)}
+          <span
+            :if={@updated_at}
+            class="updated"
+            title="Час останнього оновлення даних"
+          >
+            <span class="live-dot" aria-hidden="true"></span>
+            оновлено о {PigeonWeb.Format.local_time(@updated_at)}
+          </span>
+        </div>
+      </div>
+      <p :if={@subtitle != []} class="page-sub">{render_slot(@subtitle)}</p>
+    </header>
     """
   end
 
@@ -135,31 +234,23 @@ defmodule PigeonWeb.Layouts do
   """
   def theme_toggle(assigns) do
     ~H"""
-    <div class="card relative flex flex-row items-center border-2 border-base-300 bg-base-300 rounded-full">
-      <div class="absolute w-1/3 h-full rounded-full border-1 border-base-200 bg-base-100 brightness-200 left-0 [[data-theme=light]_&]:left-1/3 [[data-theme=dark]_&]:left-2/3 [[data-theme-source=system]_&]:!left-0 transition-[left]" />
-
+    <div class="theme" role="group" aria-label="Тема">
       <button
-        class="flex p-2 cursor-pointer w-1/3"
+        :for={
+          {theme, icon, label} <- [
+            {"system", "hero-computer-desktop-micro", "Як у системі"},
+            {"light", "hero-sun-micro", "Світла"},
+            {"dark", "hero-moon-micro", "Темна"}
+          ]
+        }
+        type="button"
+        class="theme-btn"
         phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="system"
+        data-phx-theme={theme}
+        data-tip={label}
+        aria-label={label}
       >
-        <.icon name="hero-computer-desktop-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="light"
-      >
-        <.icon name="hero-sun-micro" class="size-4 opacity-75 hover:opacity-100" />
-      </button>
-
-      <button
-        class="flex p-2 cursor-pointer w-1/3"
-        phx-click={JS.dispatch("phx:set-theme")}
-        data-phx-theme="dark"
-      >
-        <.icon name="hero-moon-micro" class="size-4 opacity-75 hover:opacity-100" />
+        <.icon name={icon} class="size-4" />
       </button>
     </div>
     """

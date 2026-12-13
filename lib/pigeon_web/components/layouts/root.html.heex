@@ -33,6 +33,11 @@
         window.addEventListener("storage", (e) => e.key === "phx:theme" && setTheme(e.newValue || "system"));
         window.addEventListener("phx:set-theme", (e) => setTheme(e.target.dataset.phxTheme));
 
+        // Sidebar state before the first paint: no jump between pages.
+        const sw = parseInt(localStorage.getItem("ui:sidebar-w"), 10);
+        if (sw >= 200 && sw <= 380) document.documentElement.style.setProperty("--sidebar-w", sw + "px");
+        if (localStorage.getItem("ui:sidebar") === "collapsed") document.documentElement.dataset.sidebar = "collapsed";
+
         matchMedia("(prefers-color-scheme: dark)").addEventListener("change", (e) => {
           if (document.documentElement.getAttribute("data-theme-source") === "system") {
             document.documentElement.setAttribute("data-theme", systemTheme());
@@ -41,7 +46,7 @@
       })();
     </script>
   </head>
-  <body>
+  <body class="antialiased">
     {@inner_content}
   </body>
 </html>
