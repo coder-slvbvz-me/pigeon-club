@@ -16,6 +16,8 @@ defmodule PigeonWeb.TimerIndexLive do
   @impl true
   def handle_info({:event_ingested, _}, socket), do: {:noreply, LiveRefresh.queue(socket)}
   def handle_info(:refresh, socket), do: {:noreply, socket |> LiveRefresh.done() |> load()}
+  # "events" also carries retries for the journal (spec 014); a repeat changes nothing here
+  def handle_info({:event_duplicate, _}, socket), do: {:noreply, socket}
 
   defp load(socket) do
     now = DateTime.utc_now()

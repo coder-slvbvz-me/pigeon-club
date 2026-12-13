@@ -53,6 +53,16 @@ defmodule PigeonWeb.TimerLiveTest do
     assert anomalies =~ "Після вимкнення світла (seq 7) годинник не звіряли"
   end
 
+  test "timer list survives repeated events (BUG-1)", %{conn: conn} do
+    {:ok, view, _} = live(conn, ~p"/ui/timers")
+    ref = Process.monitor(view.pid)
+    # a timer retry: the same event again is a duplicate, broadcast on "events"
+    {:ok, :duplicate} = Pigeon.Ingest.ingest(ev("power_on", 7, "2000-01-01T00:00:00Z"))
+    render(view)
+    refute_received {:DOWN, ^ref, :process, _, _}
+    assert has_element?(view, "#timer-T1")
+  end
+
   test "updates when the timer sends more", %{conn: conn} do
     {:ok, view, _} = live(conn, ~p"/ui/timers/T1")
     ingest!(ev("arrival", 8, "2000-01-01T00:30:00Z", %{"race_id" => "R1", "ring" => "UA-1"}))
