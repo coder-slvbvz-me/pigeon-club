@@ -26,10 +26,15 @@ defmodule Pigeon.Club.Race do
       argument :race_id, :string, allow_nil?: false
 
       run fn input, _context ->
-        case Pigeon.Club.Bundle.load(input.arguments.race_id) do
-          {:ok, bundle} -> {:ok, Pigeon.Scoring.results(bundle)}
-          {:error, :not_found} -> {:ok, nil}
-        end
+        race_id = input.arguments.race_id
+
+        {:ok,
+         Pigeon.Club.ResultCache.fetch(race_id, fn ->
+           case Pigeon.Club.Bundle.load(race_id) do
+             {:ok, bundle} -> Pigeon.Scoring.results(bundle)
+             {:error, :not_found} -> nil
+           end
+         end)}
       end
     end
   end

@@ -27,6 +27,8 @@ defmodule Pigeon.Ingest do
 
       case Repo.transaction(fn -> write(key, type, attrs, event) end) do
         {:ok, :accepted} ->
+          # before answering, so the sender's next read sees this event
+          Pigeon.Club.ResultCache.invalidate()
           Notify.broadcast(type, attrs)
           {:ok, :accepted}
 

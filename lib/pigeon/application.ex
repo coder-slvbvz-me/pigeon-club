@@ -12,8 +12,7 @@ defmodule Pigeon.Application do
       Pigeon.Repo,
       {DNSCluster, query: Application.get_env(:pigeon, :dns_cluster_query) || :ignore},
       {Phoenix.PubSub, name: Pigeon.PubSub},
-      # Start a worker by calling: Pigeon.Worker.start_link(arg)
-      # {Pigeon.Worker, arg},
+      Pigeon.Club.ResultCache,
       # Start to serve requests, typically the last entry
       PigeonWeb.Endpoint
     ]

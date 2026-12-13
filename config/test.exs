@@ -43,3 +43,6 @@ config :phoenix,
 
 # LiveViews refresh immediately after an event in tests
 config :pigeon, :ui_refresh_debounce_ms, 0
+
+# Sandboxed tests reuse race ids and roll data back: no result cache
+config :pigeon, :results_cache, false
