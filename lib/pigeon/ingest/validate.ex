@@ -146,10 +146,7 @@ defmodule Pigeon.Ingest.Validate do
         {attrs, ["distances_m has more than #{@max_entries} lofts" | errors]}
 
       m when is_map(m) and map_size(m) > 0 ->
-        bad =
-          m
-          |> Enum.reject(fn {k, v} -> valid_key?(k) and is_number(v) and v > 0 end)
-          |> Enum.map(fn {k, _} -> k end)
+        bad = for {k, v} <- m, not valid_distance?(k, v), do: k
 
         if bad == [],
           do: {Map.put(attrs, :distances_m, m), errors},
@@ -162,6 +159,8 @@ defmodule Pigeon.Ingest.Validate do
         {attrs, ["distances_m must be a non-empty object of loft_id => metres" | errors]}
     end
   end
+
+  defp valid_distance?(k, v), do: valid_key?(k) and is_number(v) and v > 0
 
   defp entries({attrs, errors}, e) do
     case parse_entries(Map.get(e, "entries")) do
