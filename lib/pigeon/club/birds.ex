@@ -19,7 +19,7 @@ defmodule Pigeon.Club.Birds do
         &%{old_ring: &1.old_ring, new_ring: &1.new_ring}
       )
 
-    Birds.build(results, replacements)
+    Birds.build(results, replacements, DateTime.utc_now())
   end
 
   @spec get(String.t()) :: map() | nil

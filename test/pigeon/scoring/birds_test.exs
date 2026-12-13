@@ -3,6 +3,9 @@ defmodule Pigeon.Scoring.BirdsTest do
 
   alias Pigeon.Scoring.{Birds, Result, Rings}
 
+  # long after every race in these tests: all races are over
+  @later ~U[2027-01-01 00:00:00Z]
+
   defp ranked(ring, place, speed, arrived_ring \\ nil),
     do: %{
       ring: ring,
@@ -41,7 +44,7 @@ defmodule Pigeon.Scoring.BirdsTest do
       race(3, [ranked("B", 1, "1100.00")])
     ]
 
-    assert [bird] = Birds.build(results, [%{old_ring: "A", new_ring: "B"}])
+    assert [bird] = Birds.build(results, [%{old_ring: "A", new_ring: "B"}], @later)
     assert bird.ring == "A"
     assert bird.rings == ["A", "B"]
     assert bird.start_count == 3
@@ -58,7 +61,7 @@ defmodule Pigeon.Scoring.BirdsTest do
       race(5, [ranked("A", 2, "1200.00")])
     ]
 
-    [a] = Birds.build(results, [])
+    [a] = Birds.build(results, [], @later)
 
     assert {a.start_count, a.judged, a.arrived, a.lost} == {5, 4, 3, 1}
     assert Decimal.equal?(a.reliability, "0.75")
@@ -75,7 +78,7 @@ defmodule Pigeon.Scoring.BirdsTest do
       race(3, [ranked("A", 1, "1000"), ranked("B", 2, "900")], [unranked("C", :unverified_clock)])
     ]
 
-    birds = Birds.build(results, [])
+    birds = Birds.build(results, [], @later)
 
     assert Enum.map(Birds.reliability_ranking(birds), & &1.ring) == ["A", "B"]
     refute Enum.any?(Birds.reliability_ranking(birds), &(&1.ring == "C"))
@@ -84,7 +87,34 @@ defmodule Pigeon.Scoring.BirdsTest do
   end
 
   test "median of an even number of speeds" do
-    [a] = Birds.build([race(1, [ranked("A", 1, "1000")]), race(2, [ranked("A", 1, "1001")])], [])
+    [a] =
+      Birds.build(
+        [race(1, [ranked("A", 1, "1000")]), race(2, [ranked("A", 1, "1001")])],
+        [],
+        @later
+      )
+
     assert Decimal.equal?(a.median_speed, "1000.50")
+  end
+
+  test "the latest race, less than a day after release: no arrival yet is not a loss" do
+    results = [
+      race(1, [ranked("A", 1, "1000")], [unranked("B", :no_arrival)]),
+      race(2, [ranked("A", 1, "1000")], [unranked("B", :no_arrival)])
+    ]
+
+    release2 = Enum.at(results, 1).release_at
+    during = DateTime.add(release2, 5, :hour)
+    after_day = DateTime.add(release2, 25, :hour)
+
+    assert Birds.open_race(results, during) == "R2"
+    assert Birds.open_race(results, after_day) == nil
+
+    b = Birds.find(Birds.build(results, [], during), "B")
+    assert Enum.map(b.starts, & &1.status) == [:no_arrival, :in_flight]
+    assert {b.judged, b.lost} == {1, 1}
+
+    b = Birds.find(Birds.build(results, [], after_day), "B")
+    assert {b.judged, b.lost} == {2, 2}
   end
 end

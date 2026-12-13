@@ -11,8 +11,11 @@ defmodule Pigeon.Scoring.Birds do
 
     * a start is a race the bird was entered in;
     * a start is *judged* unless its result is unknown for reasons that are
-      not the bird's: the timer clock was not checked (`:unverified_clock`)
-      or the race has no distance for the loft (`:no_distance`);
+      not the bird's: the timer clock was not checked (`:unverified_clock`),
+      the race has no distance for the loft (`:no_distance`), or the race
+      may still be going on and the bird has not arrived yet (`:in_flight`);
+    * a race may still be going on when it is the latest race released and
+      less than `@open_hours` hours have passed since the release;
     * **reliability** = arrived ÷ judged starts;
     * **lost share** = no arrival ÷ judged starts;
     * the reliability ranking only lists birds with at least
@@ -22,16 +25,19 @@ defmodule Pigeon.Scoring.Birds do
   alias Pigeon.Scoring.Rings
 
   @min_judged 3
+  @open_hours 24
+  @not_judged [:unverified_clock, :no_distance, :in_flight]
 
   def min_judged, do: @min_judged
 
-  @spec build([Pigeon.Scoring.Result.t()], [map()]) :: [map()]
-  def build(results, replacements) do
+  @spec build([Pigeon.Scoring.Result.t()], [map()], DateTime.t()) :: [map()]
+  def build(results, replacements, now) do
     graph = Rings.build(replacements)
+    results = Enum.sort_by(results, & &1.release_at, DateTime)
+    open = open_race(results, now)
 
     results
-    |> Enum.sort_by(& &1.release_at, DateTime)
-    |> Enum.flat_map(&starts/1)
+    |> Enum.flat_map(&starts(&1, &1.race_id == open))
     |> Enum.group_by(&Rings.root(graph, &1.ring))
     |> Enum.map(fn {root, starts} -> bird(root, starts) end)
     |> Enum.sort_by(& &1.ring)
@@ -67,7 +73,19 @@ defmodule Pigeon.Scoring.Birds do
   @doc "The bird whose history contains `ring` (any of its rings)."
   def find(birds, ring), do: Enum.find(birds, &(ring in &1.rings))
 
-  defp starts(result) do
+  @doc "The race that may still be going on, if any (see moduledoc)."
+  def open_race(results, now) do
+    case List.last(Enum.sort_by(results, & &1.release_at, DateTime)) do
+      nil ->
+        nil
+
+      latest ->
+        if DateTime.diff(now, latest.release_at, :hour) < @open_hours,
+          do: latest.race_id
+    end
+  end
+
+  defp starts(result, open?) do
     base = %{race_id: result.race_id, release_at: result.release_at}
 
     Enum.map(result.ranked, fn r ->
@@ -84,7 +102,7 @@ defmodule Pigeon.Scoring.Birds do
         Map.merge(base, %{
           ring: u.ring,
           loft_id: u.loft_id,
-          status: u.reason,
+          status: if(open? and u.reason == :no_arrival, do: :in_flight, else: u.reason),
           place: nil,
           speed: nil,
           arrived_ring: nil
@@ -93,7 +111,7 @@ defmodule Pigeon.Scoring.Birds do
   end
 
   defp bird(root, starts) do
-    judged = Enum.reject(starts, &(&1.status in [:unverified_clock, :no_distance]))
+    judged = Enum.reject(starts, &(&1.status in @not_judged))
     arrived = Enum.filter(starts, &(&1.status == :arrived))
     lost = Enum.count(starts, &(&1.status == :no_arrival))
     speeds = Enum.map(arrived, & &1.speed)

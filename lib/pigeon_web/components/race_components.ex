@@ -8,7 +8,8 @@ defmodule PigeonWeb.RaceComponents do
     no_arrival: {"немає", "bg-base-200 opacity-70"},
     unverified_clock: {"не підтверджено", "bg-error/20"},
     no_distance: {"немає відстані", "bg-error/20"},
-    not_entered: {"поза заявкою", "bg-base-200 italic opacity-70"}
+    not_entered: {"поза заявкою", "bg-base-200 italic opacity-70"},
+    in_flight: {"ще в польоті", "bg-info/20"}
   }
 
   @reasons %{
