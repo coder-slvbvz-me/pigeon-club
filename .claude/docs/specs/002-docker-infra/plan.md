@@ -1,7 +1,7 @@
 # 002 — План: Docker та compose
 
 ## Підхід
-Беремо стандартний Dockerfile з `mix phx.gen.release --docker` як основу і адаптуємо: non-root, `curl`, `rel/start`. Compose пишемо за [INFRA §2](../../../../docs/INFRA.md).
+Беремо стандартний Dockerfile з `mix phx.gen.release --docker` як основу і адаптуємо: non-root, `curl`, `rel/start`. Compose пишемо за [INFRA §2](../../INFRA.md).
 
 ## Кроки
 1. `mix phx.gen.release --docker` → `Dockerfile`, `.dockerignore`, `rel/overlays/bin/*`.

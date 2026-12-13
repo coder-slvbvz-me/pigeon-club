@@ -1,6 +1,6 @@
 # 002 — Docker та compose
 
-**Пріоритет:** P0 · **Залежить від:** 001 · **Docs:** [INFRA](../../../../docs/INFRA.md)
+**Пріоритет:** P0 · **Залежить від:** 001 · **Docs:** [INFRA](../../INFRA.md)
 
 ## Мета
 `docker compose up` на чистій машині (amd64 або arm64) піднімає `db`, `app`, `simulator`; дані переживають `down`/`up`.
