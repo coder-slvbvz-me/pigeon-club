@@ -293,12 +293,10 @@ export const DataGrid = {
     this.expandBtn = this.nested
       ? h("button", {type: "button", class: "dg-btn dg-btn-ghost", onclick: () => this.toggleAll()}, svg(ICON.expand), h("span", {text: "Розгорнути все"}))
       : null
-    const exportBtn = h("button", {type: "button", class: "dg-btn dg-btn-ghost", title: "Скачати показані рядки в Excel", onclick: () => this.exportRows(this.view)},
-      svg(ICON.excel), h("span", {text: "Excel"}))
     this.count = h("span", {class: "dg-count", "aria-live": "polite"})
     this.toolbar = h("div", {class: "dg-toolbar"},
       h("label", {class: "dg-search"}, svg(ICON.search), this.search, h("kbd", {text: "/", title: "Натисніть / для пошуку"})),
-      this.filterBtn, this.colsBtn, this.expandBtn, exportBtn, h("span", {class: "dg-spacer"}), this.count)
+      this.filterBtn, this.colsBtn, this.expandBtn, h("span", {class: "dg-spacer"}), this.count)
 
     this.chips = h("div", {class: "dg-chips", hidden: true})
 
